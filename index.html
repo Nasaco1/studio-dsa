@@ -94,6 +94,7 @@ textarea{min-height:150px}
       <button class="bigbtn" style="background:var(--rosa)" onclick="vai('scrittura')">✍️ Scrittura<small>Detta o scrivi, ti aiuto io</small></button>
       <button class="bigbtn" style="background:#d97706" onclick="vai('matematica')">🔢 Matematica<small>Un passaggio alla volta</small></button>
     </div>
+    <p class="nota" style="text-align:center;margin-top:18px">Versione Gemini</p>
   </section>
 
   <section id="v-foto" class="hidden">
@@ -187,11 +188,12 @@ const coloreMateria=m=>(MATERIE.find(x=>x[0]===m)||MATERIE[MATERIE.length-1])[1]
 let dati={schede:[],impostazioni:{fs:21}};
 try{const s=localStorage.getItem("studiodsa");if(s)dati=Object.assign(dati,JSON.parse(s));}catch(e){}
 dati.schede=dati.schede||[];dati.impostazioni=dati.impostazioni||{fs:21};
+try{dati.svuotatoIl=Math.max(dati.svuotatoIl||0,Number(localStorage.getItem("sd-svuotato"))||0);}catch(e){}
 let materiaSel="Italiano",filtroMateria="Tutte",schedaAperta=null,passoScheda=0,vistaScheda="albero";
 const $=id=>document.getElementById(id);
 const esc=t=>String(t==null?"":t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function salvaLocale(){try{localStorage.setItem("studiodsa",JSON.stringify(dati));}catch(e){}}
-function salva(){salvaLocale();pushSync();}
+function salva(){dati.modificato=Date.now();salvaLocale();pushSync();}
 function cambiaTesto(d){dati.impostazioni.fs=Math.min(30,Math.max(16,(dati.impostazioni.fs||21)+d));document.documentElement.style.setProperty("--fs",dati.impostazioni.fs+"px");salvaLocale();}
 document.documentElement.style.setProperty("--fs",(dati.impostazioni.fs||21)+"px");
 function vai(v){["home","foto","testo","materie","scheda","ripasso","scrittura","matematica"].forEach(x=>$("v-"+x).classList.toggle("hidden",x!==v));window.scrollTo(0,0);if(v==="materie")renderMaterie();}
@@ -261,17 +263,40 @@ function titoloValido(titolo){
   }
   return concetti>=1&&parole.filter(p=>FUNZIONE.has(p.toLowerCase())).length<parole.length;
 }
-function fraseRotta(f){
+function fraseRotta(f,minParole){
   const t=String(f||"").replace(/\s+/g," ").trim();
   const parole=paroleDi(t);
-  if(parole.length<4)return true;
+  if(parole.length<(minParole||4))return true;
   if(/["“”«»|_~^`\\]/.test(t))return true;
   if(/\s-\s/.test(t))return true;
-  if(parole.some(p=>/^[A-ZÀ-Ö]{2,}$/.test(p)))return true;
+  // Simboli strani (OCR rotto tipo {> = #): nella prosa vera quasi non ci sono.
+  const strani=(t.match(/[^A-Za-zÀ-ÖØ-öø-ÿ0-9\s.,;:()'’%\-?!]/g)||[]).length;
+  if(strani>=2||strani/Math.max(t.length,1)>0.03)return true;
+  // Numeri mescolati a lettere/simboli (1#8n, 10") o troppi numeri nudi.
+  const token=t.split(" ");
+  if(token.some(x=>/\d/.test(x)&&/[A-Za-zÀ-ÖØ-öø-ÿ#]/.test(x)&&!/^\d{1,4}[-–]\d{1,4}$/.test(x)))return true;
+  if(token.filter(x=>/^\d+$/.test(x)).length>1)return true;
+  // Sigle maiuscole OCR (AI, SA, MMI, PDA, ALOE, PI): ammesse solo poche note.
+  const sigleNote=new Set(["DNA","RNA","USA","UE","ONU","DSA"]);
+  if(parole.some(p=>/^[A-ZÀ-Ö]{2,}$/.test(p)&&!sigleNote.has(p)))return true;
   const invalide=parole.filter(p=>!parolaValida(p)).length;
   if(invalide/parole.length>0.12)return true;
-  const frammenti=parole.filter(p=>p.length<=2&&!FUNZIONE.has(p.toLowerCase())&&!/^[A-ZÀ-Ö]/.test(p)).length;
+  // Parole impossibili: poche vocali o gruppi di consonanti non italiani.
+  const impossibili=parole.filter(p=>{
+    const b=senzaAccenti(p.toLowerCase().replace(/['’].*$/,""));
+    if(b.length>=5&&(b.match(/[aeiou]/g)||[]).length/b.length<0.3)return true;
+    const gruppi=b.match(/[bcdfglmnpqrstvz]{3,}/g)||[];
+    return gruppi.some(g=>g.length>=4||!/^(str|scr|spr|spl|sbr|sdr|sgr|sch|st|sca|sco|scu|spa|spe|spi|spo|spu|ltr|ntr|mbr|mpr|ndr|ngr|mpl|mbl|rtr)/.test(g));
+  }).length;
+  if(impossibili>=1&&parole.length<=8)return true;
+  if(impossibili/parole.length>0.1)return true;
+  // Frammenti corti senza senso (ao, sl, pr, xl, uo, ie, ra, pi).
+  const cortiNote=new Set(["re","fa","va","sa","no","si","sì","la","là","li","lì","da","dà","di","a","e","è","o","il","lo","le","un","in","su","ci","ne","se","ma","io","tu","mi","ti","vi","lo","la","li","le","ne","ho","ha","ai","ei","oh"]);
+  const frammenti=parole.filter(p=>p.length<=2&&!FUNZIONE.has(p.toLowerCase())&&!cortiNote.has(p.toLowerCase())).length;
+  if(frammenti>=1&&parole.length<=10)return true;
   if(frammenti>=2)return true;
+  // Prosa italiana vera ha articoli/preposizioni: se mancano quasi del tutto, è spazzatura.
+  if(parole.length>=8&&parole.filter(p=>FUNZIONE.has(p.toLowerCase())).length/parole.length<0.12)return true;
   return false;
 }
 function opzioneValida(o){
@@ -293,11 +318,14 @@ function quizValido(q){
   return opzioni.includes(String(q.giusta||"").trim());
 }
 function schedaSporca(s){
-  if(!s||s.generataIA)return false;
+  if(!s)return true;
+  // Qualsiasi scheda non generata da Gemini è della vecchia lettura locale:
+  // da rifare sempre, anche se titolo e frasi sembrano a posto.
+  if(!s.generataIA)return true;
   if(!titoloValido(s.titolo))return true;
   const frasi=Array.isArray(s.frasi)?s.frasi:[];
-  if(frasi.length<3||frasi.some(fraseRotta))return true;
-  if(s.esempio&&fraseRotta(s.esempio))return true;
+  if(frasi.length<3||frasi.some(f=>fraseRotta(f)))return true;
+  if(!s.esempio||fraseRotta(s.esempio))return true;
   const quiz=Array.isArray(s.quiz)?s.quiz:[];
   if(quiz.length&&quiz.some(q=>!quizValido(q)))return true;
   return false;
@@ -369,6 +397,18 @@ function schemaScheda(Schema){
   },optionalProperties:["motivoNonLeggibile","materiaSuggerita"]});
 }
 const pulisciCampo=t=>String(t==null?"":t).replace(/\s+/g," ").trim();
+function nomeRamoValido(nome){
+  const t=pulisciCampo(nome),parole=paroleDi(t);
+  if(!t||!parole.length||parole.length>4)return false;
+  if(parole.some(p=>/^[A-ZÀ-Ö]{2,}$/.test(p)||!parolaValida(p)))return false;
+  return parole.some(p=>parolaConcetto(p));
+}
+function sottotitoloValido(testo){
+  const t=pulisciCampo(testo),parole=paroleDi(t);
+  if(!t||!parole.length||parole.length>5)return false;
+  if(parole.some(p=>/^[A-ZÀ-Ö]{2,}$/.test(p)||!parolaValida(p)))return false;
+  return parole.some(p=>p.length>=4);
+}
 function validaRispostaIA(grezzo,materiaScelta,foto,testoFonte,modello){
   let o=grezzo;
   if(typeof o==="string"){try{o=JSON.parse(o);}catch(e){throw new Error("Risposta Gemini non valida.");}}
@@ -385,7 +425,7 @@ function validaRispostaIA(grezzo,materiaScelta,foto,testoFonte,modello){
   }
   const paroleDettaglio=(Array.isArray(o.paroleImportanti)?o.paroleImportanti:[])
     .map(x=>({parola:pulisciCampo(x&&x.parola),spiegazione:pulisciCampo(x&&x.spiegazione)}))
-    .filter(x=>x.parola&&x.spiegazione&&opzioneValida(x.parola)&&!fraseRotta(x.spiegazione))
+    .filter(x=>x.parola&&x.spiegazione&&opzioneValida(x.parola)&&!fraseRotta(x.spiegazione,3))
     .slice(0,5);
   if(paroleDettaglio.length<2)throw new Error("Risposta Gemini non valida.");
   const colori=[["#5b4bc4","#f3f0ff"],["#d81e4f","#ffeef4"],["#0a8a5f","#e8f5ef"]];
@@ -395,7 +435,8 @@ function validaRispostaIA(grezzo,materiaScelta,foto,testoFonte,modello){
     const nome=pulisciCampo(r&&r.nome),sottotitolo=pulisciCampo(r&&r.sottotitolo);
     const punti=(Array.isArray(r&&r.punti)?r.punti:[]).map(pulisciCampo).filter(Boolean).slice(0,3);
     const es=pulisciCampo(r&&r.esempio);
-    if(!nome||punti.length<2||punti.some(fraseRotta)||!es||fraseRotta(es))throw new Error("Risposta Gemini non valida.");
+    if(!nomeRamoValido(nome)||punti.length<2||punti.some(f=>fraseRotta(f,3))||!es||fraseRotta(es))throw new Error("Risposta Gemini non valida.");
+    if(sottotitolo&&!sottotitoloValido(sottotitolo))throw new Error("Risposta Gemini non valida.");
     return {nome,colore:colori[i][0],sfondo:colori[i][1],
       sotto:[{titolo:sottotitolo||nome,punti,esempio:es}]};
   });
@@ -404,7 +445,7 @@ function validaRispostaIA(grezzo,materiaScelta,foto,testoFonte,modello){
     opzioni:(Array.isArray(q&&q.opzioni)?q.opzioni:[]).map(pulisciCampo).filter(Boolean).slice(0,3),
     giusta:pulisciCampo(q&&q.giusta),
     spiegazione:pulisciCampo(q&&q.spiegazione)
-  })).filter(quizValido).slice(0,4);
+  })).filter(q=>quizValido(q)&&(!q.spiegazione||!fraseRotta(q.spiegazione,3))).slice(0,4);
   if(quiz.length<2)throw new Error("Risposta Gemini non valida.");
   const domanda=pulisciCampo(o.domandaAperta)||"Che cosa hai capito di questa scheda?";
   const risposta=pulisciCampo(o.rispostaAperta)||frasi[0];
@@ -532,10 +573,17 @@ function apriScheda(id){
 }
 function renderScheda(){
   const s=schedaAperta;if(!s)return;
+  if(s.sporca||!s.generataIA){
+    // Vecchia lettura locale: non mostrare schema/frasi/quiz spazzatura.
+    $("scheda-contenuto").innerHTML=`<div class="correzione">⚠️ Questa scheda è della vecchia lettura e non si capisce.<br>Eliminala e rifai la foto: ora la legge Gemini.<br>
+    <button class="btn verde" onclick="vai('foto')">📷 Rifai la foto</button>
+    <button class="btn rosso" onclick="eliminaScheda(${s.id})">🗑️ Elimina questa scheda</button></div>
+    <p class="nota" style="text-align:center">Versione Gemini</p>`;
+    return;
+  }
   const c=coloreMateria(s.materia);
   let h=`<span class="materia" style="background:${c}">${esc(s.materia)}</span>
   <h2>${esc(s.titolo)}</h2>`;
-  if(s.sporca)h+=`<div class="correzione">⚠️ Questa è una vecchia scheda letta male.<br>Eliminala e rifai la foto: ora la legge Gemini e la riscrive semplice.<br><button class="btn verde" onclick="vai('foto')">📷 Rifai la foto</button></div>`;
   h+=`<div class="toggle">
     <button class="${vistaScheda==="albero"?"sel":""}" onclick="vistaScheda='albero';renderScheda()">🌳 Schema ad albero</button>
     <button class="${vistaScheda==="semplice"?"sel":""}" onclick="vistaScheda='semplice';renderScheda()">📄 Scheda semplice</button>
@@ -574,7 +622,8 @@ function renderScheda(){
   }
   if(s.foto)h+=`<h3>La pagina del libro</h3><img class="foto-scheda" src="${s.foto}" alt="Foto della pagina">`;
   h+=`<div><button class="btn secondario" onclick="vai('materie')">🎨 Tutte le schede</button>
-  <button class="btn rosso" onclick="eliminaScheda(${s.id})">🗑️ Elimina questa scheda</button></div>`;
+  <button class="btn rosso" onclick="eliminaScheda(${s.id})">🗑️ Elimina questa scheda</button></div>
+  <p class="nota" style="text-align:center">Versione Gemini</p>`;
   $("scheda-contenuto").innerHTML=h;
 }
 function eliminaScheda(id){
@@ -629,7 +678,7 @@ function renderQuiz(){
   const box=$("ripasso-contenuto");
   if(!quizCoda.length){
     if(schedaSporcaRipasso){quizScheda=schedaSporcaRipasso;
-      box.innerHTML=`<div class="card">⚠️ Questa vecchia scheda è stata letta male.<br>Non faccio domande su frasi rotte.<br>Eliminala e rifai la foto: ora la legge Gemini.<br><button class="btn verde" onclick="vai('foto')">📷 Rifai la foto</button><button class="btn rosso" onclick="eliminaSchedaQuiz()">🗑️ Elimina questa scheda</button></div>`;return;}
+      box.innerHTML=`<div class="card">⚠️ Questa scheda è della vecchia lettura e non si capisce.<br>Non faccio domande su frasi rotte.<br>Eliminala e rifai la foto: ora la legge Gemini.<br><button class="btn verde" onclick="vai('foto')">📷 Rifai la foto</button><button class="btn rosso" onclick="eliminaSchedaQuiz()">🗑️ Elimina questa scheda</button></div>`;return;}
     box.innerHTML=`<div class="card">Nessuna domanda buona da ripassare.<br>Crea una scheda con <b>Foto pagina</b> o <b>Incolla testo</b>, poi torna qui.</div>`;return;}
   if(quizIdx>=quizCoda.length){
     box.innerHTML=`<div class="card"><h3>🎉 Finito, brava!</h3><p>Hai ripassato ${quizCoda.length} domande, senza voto e senza fretta.</p>
@@ -822,10 +871,60 @@ function pushSync(){
     try{
       const {set}=await import("https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js");
       sdUltimo=Date.now();
-      await set(sdRef,{studioDsa:{json:JSON.stringify(dati),aggiornato:sdUltimo,origine:SD_CLIENT}});
+      await set(sdRef,{studioDsa:{json:JSON.stringify(dati),aggiornato:sdUltimo,origine:SD_CLIENT,svuotatoIl:dati.svuotatoIl||0}});
       stato("☁️ Sincronizzato su tutti i dispositivi");
     }catch(e){stato("💾 Salvato su questo dispositivo (sincronizzazione non riuscita)");}
   },600);
+}
+/* Reset prove dal cloud: wrapper {svuotato:true, aggiornato} con json
+   {"schede":[],"svuotato":true}. Se è più recente dei dati locali, questo
+   dispositivo cancella schede/foto locali e NON ricarica le vecchie prove.
+   Le schede create dopo il reset (id/modificato più recenti) si salvano e
+   sincronizzano normalmente: svuotatoIl resta solo come soglia anti-risurrezione. */
+function applicaSvuotamento(aggiornato){
+  dati.schede=[];schedaAperta=null;
+  dati.svuotatoIl=aggiornato;dati.modificato=aggiornato;
+  try{localStorage.setItem("sd-svuotato",String(aggiornato));}catch(e){}
+  salvaLocale(); // localStorage "studiodsa" riscritto vuoto: niente foto prove
+  renderMaterie();
+  const sc=$("scheda-contenuto");if(sc)sc.innerHTML="";
+}
+function gestisciRemoto(v,iniziale){
+  if(!v||!v.json)return "ignorato";
+  let remoto;try{remoto=JSON.parse(v.json);}catch(e){return "ignorato";}
+  const aggiornato=v.aggiornato||0;
+  const svuotatoIlRemoto=Math.max(v.svuotatoIl||0,remoto.svuotatoIl||0,
+    (v.svuotato||remoto.svuotato)?aggiornato:0);
+  if((v.svuotato||remoto.svuotato)&&aggiornato>(dati.modificato||0)&&aggiornato>(dati.svuotatoIl||0)){
+    applicaSvuotamento(aggiornato);
+    return "svuotato";
+  }
+  // Soglia reset nota (da questo o da altro dispositivo): le schede create
+  // prima dello svuotamento non devono risorgere in nessun merge.
+  const soglia=Math.max(dati.svuotatoIl||0,svuotatoIlRemoto);
+  if(soglia>(dati.svuotatoIl||0)&&soglia>(dati.modificato||0)){
+    // Reset avvenuto mentre questo dispositivo era scollegato, poi nuove
+    // schede da un altro dispositivo: via le prove locali, restano le nuove.
+    dati.schede=[];schedaAperta=null;dati.svuotatoIl=soglia;
+    try{localStorage.setItem("sd-svuotato",String(soglia));}catch(e){}
+  }else if(soglia>(dati.svuotatoIl||0)){
+    dati.svuotatoIl=soglia;
+  }
+  const schedeRemote=(remoto.schede||[]).filter(x=>!soglia||(x.id||0)>soglia);
+  if(iniziale){
+    const ids=new Set(schedeRemote.map(x=>x.id));
+    dati.schede=[...schedeRemote,
+      ...dati.schede.filter(x=>!ids.has(x.id)&&(!soglia||(x.id||0)>soglia))];
+  }else{
+    dati.schede=schedeRemote;
+  }
+  salvaLocale();renderMaterie();
+  if(!fotoInCorso&&schedaAperta){
+    const s2=dati.schede.find(x=>x.id===schedaAperta.id);
+    if(s2){schedaAperta=s2;renderScheda();}
+    else{schedaAperta=null;const sc=$("scheda-contenuto");if(sc)sc.innerHTML="";}
+  }
+  return iniziale?"unito":"sostituito";
 }
 async function avviaSync(code){
   try{
@@ -835,26 +934,25 @@ async function avviaSync(code){
     await signInAnonymously(getAuth(appF));
     sdRef=ref(getDatabase(appF),"famiglia/"+code+"-studiodsa/compiti");
     const snap=await get(sdRef);
-    if(snap.exists()&&snap.val()&&snap.val().studioDsa&&snap.val().studioDsa.json){
-      const remoto=JSON.parse(snap.val().studioDsa.json);
-      const ids=new Set((remoto.schede||[]).map(s=>s.id));
-      dati.schede=[...(remoto.schede||[]),...dati.schede.filter(s=>!ids.has(s.id))];
-      salvaLocale();renderMaterie();
+    let esito="ignorato";
+    if(snap.exists()&&snap.val()&&snap.val().studioDsa){
+      esito=gestisciRemoto(snap.val().studioDsa,true);
+      if(esito==="svuotato")sdUltimo=snap.val().studioDsa.aggiornato||Date.now();
     }
-    sdPronto=true;pushSync();
+    sdPronto=true;
+    // Dopo uno svuotamento non si ricarica niente sul cloud: si riparte
+    // vuoti e il primo salvataggio nuovo scrive dati con ora più recente.
+    if(esito!=="svuotato")pushSync();
     onValue(sdRef,s=>{
       const v=s.val()&&s.val().studioDsa;
       if(!v||!v.json||v.origine===SD_CLIENT||(v.aggiornato||0)<=sdUltimo)return;
       sdUltimo=v.aggiornato;
-      try{
-        const remoto=JSON.parse(v.json);
-        dati.schede=remoto.schede||dati.schede;
-        salvaLocale();
-        if(!fotoInCorso){renderMaterie();if(schedaAperta){const s2=dati.schede.find(x=>x.id===schedaAperta.id);if(s2){schedaAperta=s2;renderScheda();}}}
-        stato("☁️ Aggiornato da un altro dispositivo");
-      }catch(e){}
+      const esito2=gestisciRemoto(v,false);
+      stato(esito2==="svuotato"?"🧹 Prove cancellate: si riparte da zero"
+        :"☁️ Aggiornato da un altro dispositivo");
     });
-    stato("☁️ Sincronizzato su tutti i dispositivi");
+    stato(esito==="svuotato"?"🧹 Prove cancellate: si riparte da zero"
+      :"☁️ Sincronizzato su tutti i dispositivi");
   }catch(e){stato("💾 Salvato su questo dispositivo (senza sincronizzazione)");}
 }
 function entra(){
@@ -872,7 +970,25 @@ function entraOffline(){
   if(code)avviaSync(code);
   else if(localStorage.getItem("sd-offline"))stato("💾 Salvato su questo dispositivo");
   else{$("gate").style.display="flex";stato("Inserisci il codice famiglia per sincronizzare");}
-  if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+  if("serviceWorker" in navigator){
+    // Nuova versione: quando il nuovo service worker prende il controllo,
+    // la pagina si ricarica da sola una volta sola (guardia anti-loop).
+    const avevaController=!!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener("controllerchange",()=>{
+      if(!avevaController)return;
+      try{
+        if(sessionStorage.getItem("sd-sw-ricarica"))return;
+        sessionStorage.setItem("sd-sw-ricarica","1");
+      }catch(e){}
+      location.reload();
+    });
+    navigator.serviceWorker.register("sw.js",{updateViaCache:"none"})
+      .then(reg=>{reg.update().catch(()=>{});
+        document.addEventListener("visibilitychange",()=>{
+          if(document.visibilityState==="visible")reg.update().catch(()=>{});
+        });
+      }).catch(()=>{});
+  }
 })();
 </script>
 </body>

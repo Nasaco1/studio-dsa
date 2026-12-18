@@ -45,7 +45,10 @@ scrittura e schede già salvate funzionano anche offline.
   comprensione. Se la foto non si legge, Gemini lo segnala e l'app chiede
   una foto dritta e vicina senza salvare schede finte. Se Gemini o App Check
   falliscono, l'app mostra un errore semplice con bottone Riprova: non
-  ripiega sulla vecchia generazione locale da OCR.
+  ripiega sulla vecchia generazione locale da OCR. Le risposte di Gemini
+  passano anche un controllo qualità: frasi con simboli strani, numeri
+  mescolati o parole impossibili vengono respinte con «Riprova» e non
+  vengono mai salvate.
 - Scheda una alla volta: titolo, 3 frasi corte, esempio, parole importanti
   spiegate, domanda e AVANTI, Ascolta, A+/A−.
 - Schema ad albero: titolo in alto, 3 rami colorati (viola/rosso/verde) con
@@ -53,9 +56,16 @@ scrittura e schede già salvate funzionano anche offline.
   rami impilati; passaggio Schema ad albero / Scheda semplice.
 - Quiz una domanda alla volta, senza voto, massimo 5 domande per sessione
   (4 di comprensione + 1 aperta), opzioni sensate generate da Gemini.
-  Le vecchie schede locali lette male (frasi OCR rotte) sono marcate
-  «da rifare»: in Ripassa non generano domande, l'app propone di eliminarle
-  e rifare la foto. Bottone «Elimina questa scheda» in scheda e Ripassa.
+  Qualsiasi scheda non generata da Gemini (vecchia lettura locale) è
+  «da rifare»: in Materie ha il badge, aprendola si vede solo l'avviso con
+  «Elimina questa scheda» e «Rifai la foto» (schema/frasi/quiz vecchi non
+  vengono mostrati), in Ripassa non genera domande.
+- In Home e in fondo a ogni scheda c'è l'etichetta «Versione Gemini»:
+  serve a confermare a colpo d'occhio di essere sulla versione nuova.
+  Gli aggiornamenti arrivano da soli: il service worker (cache
+  `studio-dsa-v5`) cerca sempre prima in rete la pagina nuova, cancella le
+  cache vecchie e la pagina si ricarica una volta da sola quando la nuova
+  versione prende il controllo. Niente Cmd+R e niente schede da chiudere.
 - Scrittura: dettatura dove il browser la supporta, correzione gentile una
   parola alla volta (errori comuni: ho/ha, perché, c'è, ecc.).
 - Matematica: un passaggio alla volta, calcolatrice che legge le cifre,
@@ -63,6 +73,10 @@ scrittura e schede già salvate funzionano anche offline.
 - Sincronizzazione Firebase (progetto esistente di RicordaFacile) con codice
   derivato separato, così i dati non si mescolano con RicordaFacile.
   Foto compresse prima del salvataggio.
+  Reset prove: se sul cloud arriva il marcatore `svuotato=true` più recente
+  dei dati locali, il dispositivo cancella schede/foto locali, parte vuoto
+  e non ricarica le vecchie prove; le schede create dopo il reset si
+  salvano e sincronizzano normalmente (le prove pre-reset non risorgono).
 
 ## Limiti noti (onesti)
 
@@ -80,5 +94,5 @@ scrittura e schede già salvate funzionano anche offline.
 - La correzione scrittura copre gli errori più comuni, non tutto.
 - La dettatura dipende dal browser (meglio Chrome/Edge; su iPhone/iPad può
   mancare: resta la tastiera con dettatura di sistema).
-- Offline l'app si apre (service worker, cache `studio-dsa-v4`) e mostra le
+- Offline l'app si apre (service worker, cache `studio-dsa-v5`) e mostra le
   schede salvate; sincronizzazione e Gemini richiedono internet.
