@@ -106,7 +106,7 @@ textarea{min-height:150px}
       <div id="progresso-foto"></div>
       <button class="btn verde" id="btn-foto" onclick="elaboraFoto()">✅ Crea scheda</button>
       <div class="esempio"><b>📸 Foto che si legge bene</b><br>Pagina dritta · tutta la pagina · luce buona · se il testo è piccolo, fotografa metà pagina alla volta.</div>
-      <p class="nota">La foto viene raddrizzata e letta su questo dispositivo. Ogni scheda si apre e si salva appena è pronta.</p>
+      <p class="nota">La foto va a Google Gemini tramite Firebase: viene letta e riscritta in parole semplici. Ogni scheda si apre e si salva appena è pronta.</p>
     </div>
   </section>
 
@@ -117,7 +117,9 @@ textarea{min-height:150px}
       <div class="materie" id="mat-testo"></div>
       <label>2. Incolla qui il testo</label>
       <textarea id="testo-incollato" placeholder="Incolla qui il testo della pagina…"></textarea>
-      <button class="btn verde" onclick="elaboraTesto()">✅ Crea scheda</button>
+      <div id="progresso-testo"></div>
+      <button class="btn verde" id="btn-testo" onclick="elaboraTesto()">✅ Crea scheda</button>
+      <p class="nota">Il testo va a Google Gemini tramite Firebase e viene riscritto in parole semplici.</p>
     </div>
   </section>
 
@@ -202,12 +204,13 @@ function selFiltro(n){filtroMateria=n;renderMaterie();}
 renderMaterieBottoni("mat-foto",materiaSel,"selMateria");
 renderMaterieBottoni("mat-testo",materiaSel,"selMateria");
 
-/* ===== Generazione locale scheda + albero + quiz ===== */
+/* ===== Controllo qualità testi (niente generazione locale da foto/testo) ===== */
 const STOP=new Set("della delle degli dello nella nelle negli sono essere anche come questo questa questi queste perché quando dove quale quali molto poco più meno tra fra con per che non una uno gli le il lo la di a da in su e o è si ci ne se ma del dal al alla alle ai agli nel sul sulla sulle dei dai".split(" "));
 const COMUNI=new Set(("il lo la i gli le un uno una di a da in con su per tra fra e o ma se che non è sono era erano fu furono ha hanno aveva come anche più meno molto poco questo questa questi queste quello quella quelli quelle dove quando perché quale quali chi cosa del dello della dei degli delle nel nello nella nei negli nelle al allo alla ai agli alle dal dallo dalla dai dagli dalle sul sullo sulla sui sugli sulle ci si ne io tu lui lei noi voi loro mio tuo suo nostro vostro essere avere fare dire potere volere sapere vedere andare venire dare prendere trovare lasciare mettere tenere sentire parlare guardare rispondere chiedere vivere morire aprire chiudere iniziare finire primo seconda secondo terza nuovo grande piccolo altro stesso ogni tutto tutti tutte niente qualcosa qualcuno sempre mai già ancora ora poi prima dopo qui là sotto sopra dentro fuori vicino lontano bene male così tanto troppo davvero infatti invece quindi però dunque inoltre infine esempio storia arte grecia greco greca secolo opera opere scultura sculture tempio città uomo uomini donna donne vita mondo tempo parte modo caso punto nome parola parole libro pagina studio scuola").split(" "));
 const NOMI_NOTI=new Set(["zeus","olimpia","tempio","sculture","metope","frontone","pitagora","mirone","fidia","sicilia","roma","grecia","ludovisi","mozia","efebo","pinakes","chitone","melqart","eracle"]);
 const MSG_FOTO="Non leggo bene questa pagina. Fai una foto dritta, più vicina, solo il pezzo da studiare.";
 const FUNZIONE=new Set(("il lo la i gli le un uno una di a da in con su per tra fra e o ma se che non è sono era erano fu furono ha hanno aveva avevano come anche più meno molto poco questo questa questi queste quello quella quelli quelle dove quando perché quale quali chi cosa del dello della dei degli delle dell nell nello nella nei negli nelle al allo alla ai agli alle dal dallo dalla dai dagli dalle sul sullo sulla sui sugli sulle ci si ne io tu lui lei noi voi loro mio tuo suo nostro vostro essere avere fare dire potere volere sapere vedere andare venire dare prendere trovare lasciare mettere tenere sentire parlare guardare rispondere chiedere vivere aprire chiudere iniziare finire primo prima secondo seconda terzo terza nuovo nuova grande piccolo piccola altro altra stesso stessa ogni tutto tutti tutte niente qualcosa qualcuno sempre mai già ancora ora poi prima dopo qui là sotto sopra dentro fuori vicino lontano bene male così tanto troppo davvero infatti invece quindi però dunque inoltre infine ed ad od oppure cioè ossia mentre finché poiché siccome affinché nonostante sebbene tuttavia pertanto allora dunque insomma appunto proprio solo anche persino neppure nemmeno circa quasi almeno appena subito spesso talvolta durante attraverso mediante contro verso oltre secondo insieme intorno davanti dietro senza lungo").split(" "));
+const FUNZIONE_BREVE=new Set(("il lo la i gli le un uno una di a da in con su per tra fra e o ma se che non è del dello della dei degli delle dell nel nello nella nei negli nelle al allo alla ai agli alle dal dallo dalla dai dagli dalle sul sullo sulla sui sugli sulle ci si ne io tu lui lei noi voi loro").split(" "));
 function senzaAccenti(s){return String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"");}
 function paroleDi(t){return String(t||"").match(/[A-Za-zÀ-ÖØ-öø-ÿ]+(?:['’][A-Za-zÀ-ÖØ-öø-ÿ]+)?/g)||[];}
 function parolaValida(parola){
@@ -258,266 +261,212 @@ function titoloValido(titolo){
   }
   return concetti>=1&&parole.filter(p=>FUNZIONE.has(p.toLowerCase())).length<parole.length;
 }
-function metricheTesto(testo,confidenza){
-  const parole=paroleDi(testo);
-  const basse=parole.map(p=>p.toLowerCase());
-  const valide=parole.filter(parolaValida).length;
-  const comuni=basse.filter(p=>COMUNI.has(p)).length;
-  const impossibili=parole.length-valide;
-  const lungMedia=parole.length?parole.reduce((a,p)=>a+p.length,0)/parole.length:0;
-  const conf=(typeof confidenza==="number"&&confidenza>0)?Math.min(100,confidenza)/100:0.65;
-  let punteggio=0;
-  if(parole.length){
-    punteggio+=38*(valide/parole.length);
-    punteggio+=27*Math.min(1,(comuni/parole.length)*3.2);
-    punteggio+=15*conf;
-    punteggio+=10*Math.min(1,parole.length/180);
-    punteggio+=10*(lungMedia>=3.8&&lungMedia<=7.2?1:0.35);
-    punteggio-=Math.min(25,(impossibili/parole.length)*90);
-  }
-  return {parole:parole.length,valide,comuni,impossibili,lungMedia,
-    rapportoValide:parole.length?valide/parole.length:0,
-    rapportoImpossibili:parole.length?impossibili/parole.length:1,
-    punteggio:Math.max(0,Math.min(100,Math.round(punteggio)))};
+function fraseRotta(f){
+  const t=String(f||"").replace(/\s+/g," ").trim();
+  const parole=paroleDi(t);
+  if(parole.length<4)return true;
+  if(/["“”«»|_~^`\\]/.test(t))return true;
+  if(/\s-\s/.test(t))return true;
+  if(parole.some(p=>/^[A-ZÀ-Ö]{2,}$/.test(p)))return true;
+  const invalide=parole.filter(p=>!parolaValida(p)).length;
+  if(invalide/parole.length>0.12)return true;
+  const frammenti=parole.filter(p=>p.length<=2&&!FUNZIONE.has(p.toLowerCase())&&!/^[A-ZÀ-Ö]/.test(p)).length;
+  if(frammenti>=2)return true;
+  return false;
 }
-function pulisciTesto(t){
-  let s=String(t||"")
-    .replace(/\r/g,"")
-    .replace(/[“”«»]/g,'"').replace(/[‘’]/g,"'")
-    .replace(/ﬁ/g,"fi").replace(/ﬂ/g,"fl")
-    .replace(/\[[0-9]+(?:[.\-–][0-9]+)*\]/g," ")
-    .replace(/\b[0-9]+\.[0-9]+(?:\s*[-–]\s*[0-9]+\.[0-9]+)?\b(?=\s*(?:→|->|↓|↘|↙|↑|↖|↗))/g," ")
-    .replace(/([A-Za-zÀ-ÖØ-öø-ÿ])-\s*\n\s*([a-zà-öø-ÿ])/g,"$1$2")
-    .replace(/([A-Za-zÀ-ÖØ-öø-ÿ])\s+-\s*\n\s*([a-zà-öø-ÿ])/g,"$1$2");
-  const righe=[];
-  for(const rigaGrezza of s.split("\n")){
-    let r=rigaGrezza.replace(/[|_~^`\\]+/g," ").replace(/[ \t]+/g," ").trim();
-    if(!r)continue;
-    if(/^VERIFICA LA COMPRENSIONE/i.test(r))break;
-    if(/^SEZIONE\s+\w+\s*[-–]/i.test(r))continue;
-    if(/^\d{1,4}$/.test(r))continue;
-    const lettere=(r.match(/[A-Za-zÀ-ÖØ-öø-ÿ]/g)||[]).length;
-    if(lettere<3)continue;
-    if(lettere/r.length<0.45)continue;
-    // Didascalie tecniche molto corte: misure, musei, vedute.
-    if(r.length<62&&/\b(?:cm|marmo|museo|veduta|palazzo|fondazione|collezione)\b/i.test(r)&&!/[.!?]$/.test(r))continue;
-    // Toglie solo parole chiaramente impossibili, senza inventare sostituti.
-    r=r.split(" ").filter(token=>{
-      const nucleo=token.replace(/^[^A-Za-zÀ-ÖØ-öø-ÿ]+|[^A-Za-zÀ-ÖØ-öø-ÿ']+$/g,"");
-      if(!nucleo||/^\d/.test(token))return true;
-      if(NOMI_NOTI.has(senzaAccenti(nucleo.toLowerCase())))return true;
-      return parolaValida(nucleo);
-    }).join(" ").replace(/\s+([,.;:!?])/g,"$1").replace(/\(\s+/g,"(").replace(/\s+\)/g,")").trim();
-    if((r.match(/[A-Za-zÀ-ÖØ-öø-ÿ]/g)||[]).length>=3)righe.push(r);
-  }
-  return righe.join("\n").replace(/\n{3,}/g,"\n\n").trim();
+function opzioneValida(o){
+  const t=String(o||"").replace(/\s+/g," ").trim();
+  if(t.length<3||t.length>90)return false;
+  const parole=paroleDi(t);
+  if(!parole.length||parole.length>8)return false;
+  if(parole.every(p=>FUNZIONE_BREVE.has(p.toLowerCase())))return false;
+  if(parole.some(p=>/^[A-ZÀ-Ö]{2,}$/.test(p)))return false;
+  return parole.filter(parolaValida).length/parole.length>=0.85;
 }
-function eTitoloRiga(r){
-  const parole=paroleDi(r);
-  if(parole.length<(/^\d+(?:\.\d+)*\s+/.test(r)?2:3)||parole.length>10)return false;
-  if(/[.!?;]$/.test(r))return false;
-  const senzaNumero=r.replace(/^\d+(?:\.\d+)*\s+/,"");
-  if(!titoloValido(senzaNumero))return false;
-  return /^\d+(?:\.\d+)*\s+[A-ZÀ-Ö]/.test(r)||/^[A-ZÀ-Ö][^.!?]{8,75}$/.test(r);
+function quizValido(q){
+  if(!q||typeof q!=="object"||fraseRotta(q.domanda))return false;
+  if(q.aperta)return !!String(q.giusta||"").trim()&&!fraseRotta(q.giusta);
+  if(!Array.isArray(q.opzioni)||q.opzioni.length!==3)return false;
+  const opzioni=q.opzioni.map(o=>String(o||"").trim());
+  if(new Set(opzioni.map(o=>o.toLowerCase())).size!==3)return false;
+  if(!opzioni.every(opzioneValida))return false;
+  return opzioni.includes(String(q.giusta||"").trim());
 }
-function titoloDa(testo,frasi,materia){
-  const righe=pulisciTesto(testo).split("\n").map(r=>r.trim()).filter(Boolean).slice(0,30);
-  let migliore=null;
-  righe.forEach((r,i)=>{
-    if(!eTitoloRiga(r))return;
-    let completa=r;
-    const prossima=righe[i+1]||"";
-    if(/^\d+(?:\.\d+)*\s+/.test(r)&&/^[a-zà-öø-ÿ]/.test(prossima)&&paroleDi(prossima).length<=6&&paroleDi(prossima).every(parolaValida))completa=r+" "+prossima;
-    const pulita=completa.replace(/^\d+(?:\.\d+)*\s+/,"").replace(/[.:]$/,"").trim();
-    const parole=paroleDi(pulita);
-    let score=parole.length*8+(i<8?18:0)+(/^\d/.test(r)?22:0);
-    if(/\b(?:sculture|tempio|olimpia|zeus|colonie|italiche|grecia|storia|arte)\b/i.test(pulita))score+=25;
-    if(parole.some(p=>p.length<=2&&!/^(di|a|e|il|la|le|in)$/i.test(p)))score-=12;
-    if(!migliore||score>migliore.score)migliore={titolo:pulita,score};
-  });
-  if(migliore&&titoloValido(migliore.titolo))return migliore.titolo;
-  const primaFrase=(frasi&&frasi[0])||"";
-  const k=paroleChiave(primaFrase||testo,2);
-  if(k.length){
-    const derivato=k.map(p=>p[0].toUpperCase()+p.slice(1)).join(" e ");
-    if(titoloValido(derivato))return derivato;
-  }
-  return materia&&materia!=="Altro"?("Argomento di "+materia):"Argomento da studiare";
+function schedaSporca(s){
+  if(!s||s.generataIA)return false;
+  if(!titoloValido(s.titolo))return true;
+  const frasi=Array.isArray(s.frasi)?s.frasi:[];
+  if(frasi.length<3||frasi.some(fraseRotta))return true;
+  if(s.esempio&&fraseRotta(s.esempio))return true;
+  const quiz=Array.isArray(s.quiz)?s.quiz:[];
+  if(quiz.length&&quiz.some(q=>!quizValido(q)))return true;
+  return false;
 }
-function punteggioFrase(f,titolo){
-  const parole=paroleDi(f),basse=parole.map(p=>p.toLowerCase());
-  if(parole.length<6||parole.length>34)return -100;
-  const valide=parole.filter(parolaValida).length;
-  if(valide/parole.length<0.86)return -100;
-  const comuni=basse.filter(p=>COMUNI.has(p)).length;
-  if(comuni<2)return -100;
-  let score=comuni*7+valide*2;
-  if(/[.!?]$/.test(f))score+=18;
-  if(parole.length>=8&&parole.length<=24)score+=18;
-  if(/esempio|per esempio/i.test(f))score+=12;
-  if(/\b(?:veduta|museo|palazzo|fondazione|cm)\b/i.test(f))score-=35;
-  paroleDi(titolo).map(p=>p.toLowerCase()).forEach(p=>{if(p.length>3&&basse.includes(p))score+=10;});
-  if(basse.some(p=>NOMI_NOTI.has(senzaAccenti(p))))score+=8;
-  return score;
-}
-function frasiDi(t,titolo){
-  const righe=pulisciTesto(t).split("\n").map(r=>r.trim()).filter(Boolean);
-  const blocchi=[];let corrente="";
-  const chiudi=()=>{if(corrente.trim())blocchi.push(corrente.trim());corrente="";};
-  righe.forEach(r=>{
-    if(eTitoloRiga(r)){chiudi();return;}
-    if(r.length<34&&!/[.!?]$/.test(r)&&paroleDi(r).length<=5){
-      // Frammento/didascalia: non attaccarlo alla frase successiva.
-      chiudi();return;
-    }
-    corrente+=(corrente?" ":"")+r;
-    if(/[.!?]$/.test(r))chiudi();
-  });
-  chiudi();
-  const viste=new Set(),candidate=[];
-  blocchi.forEach((b,ordine)=>{
-    b.split(/(?<=[.!?])\s+(?=[A-ZÀ-Ö"'])/).forEach(parte=>{
-      let f=parte.replace(/\s+/g," ").replace(/^[-–—•·\d.)\s]+/,"").trim();
-      if(!/[.!?]$/.test(f))f+=".";
-      const chiave=f.toLowerCase();
-      if(viste.has(chiave))return;
-      viste.add(chiave);
-      const score=punteggioFrase(f,titolo||"");
-      if(score>-100)candidate.push({testo:f,score,ordine});
-    });
-  });
-  return candidate;
-}
-function accorcia(f,max){
-  const pulita=String(f||"").replace(/\s+/g," ").trim();
-  const parole=pulita.split(" ");
-  if(parole.length<=(max||18))return /[.!?]$/.test(pulita)?pulita:pulita+".";
-  const pezzi=pulita.split(/(?<=[,;:])\s+/);
-  let out="";
-  for(const pezzo of pezzi){
-    const prova=(out?out+" ":"")+pezzo;
-    if(prova.split(" ").length>(max||18))break;
-    out=prova;
-  }
-  if(!out||out.split(" ").length<6)out=parole.slice(0,max||18).join(" ");
-  return out.replace(/[,;:]+$/,"").replace(/[.!?]*$/,"")+".";
-}
-function paroleChiave(testo,n){
-  const freq={},forma={};
-  paroleDi(testo).forEach(parola=>{
-    const bassa=parola.toLowerCase(),base=senzaAccenti(bassa);
-    if(!parolaConcetto(parola))return;
-    freq[bassa]=(freq[bassa]||0)+1+(NOMI_NOTI.has(base)?3:0)+(/^[A-ZÀ-Ö]/.test(parola)?0.7:0);
-    if(!forma[bassa]||/^[A-ZÀ-Ö]/.test(parola))forma[bassa]=parola;
-  });
-  return Object.entries(freq).sort((a,b)=>b[1]-a[1]).slice(0,n||6).map(x=>forma[x[0]]);
-}
-function generaQuiz(frasi,chiave){
-  const concetti=[...new Set((chiave||[]).filter(parolaConcetto))];
-  const domande=[],usate=new Set();
-  for(const frase of (frasi||[])){
-    if(domande.length>=4)break;
-    const pulita=String(frase||"").replace(/\s+/g," ").trim();
-    if(paroleDi(pulita).length<6)continue;
-    const presente=concetti.find(k=>new RegExp("(^|[^A-Za-zÀ-ÖØ-öø-ÿ])"+k.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"(?=$|[^A-Za-zÀ-ÖØ-öø-ÿ])","i").test(pulita)&&!usate.has(k.toLowerCase()));
-    if(!presente)continue;
-    const distrattori=concetti
-      .filter(k=>k.toLowerCase()!==presente.toLowerCase()&&Math.abs(k.length-presente.length)<=5&&!pulita.toLowerCase().includes(k.toLowerCase()))
-      .sort((a,b)=>Math.abs(a.length-presente.length)-Math.abs(b.length-presente.length))
-      .slice(0,2);
-    if(distrattori.length<2)continue;
-    const cloze=pulita.replace(new RegExp(presente.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),"i"),"______");
-    const opzioni=[presente,...distrattori];
-    // Posizione della risposta variabile ma deterministica, senza duplicati.
-    const pos=(presente.length+domande.length)%3;
-    [opzioni[0],opzioni[pos]]=[opzioni[pos],opzioni[0]];
-    domande.push({domanda:"Completa la frase: «"+cloze+"»",opzioni,giusta:presente});
-    usate.add(presente.toLowerCase());
-  }
-  if(frasi&&frasi.length&&domande.length<5){
-    domande.push({domanda:"Che cosa hai capito di questa scheda?",opzioni:null,giusta:frasi[0],aperta:true});
-  }
-  return domande.slice(0,5);
-}
-function riparaScheda(s){
+function preparaScheda(s){
   if(!s||typeof s!=="object")return s;
   const materia=MATERIE.some(m=>m[0]===s.materia)?s.materia:"Altro";
-  let frasi=(Array.isArray(s.frasi)?s.frasi:[])
-    .map(f=>String(f||"").replace(/\s+/g," ").trim())
-    .filter(f=>paroleDi(f).length>=5&&paroleDi(f).filter(parolaValida).length/paroleDi(f).length>=0.85);
-  if(!frasi.length&&s.testo)frasi=frasiDi(s.testo,"").slice(0,3).map(x=>accorcia(x.testo,18));
-  const testoFonte=[frasi.join(" "),s.testo||""].join(" ");
-  let parole=[...new Set((Array.isArray(s.parole)?s.parole:[]).filter(parolaConcetto))];
-  paroleChiave(testoFonte,6).forEach(p=>{if(!parole.some(x=>x.toLowerCase()===p.toLowerCase()))parole.push(p);});
-  parole=parole.slice(0,6);
-  let titolo=titoloValido(s.titolo)?String(s.titolo).trim():titoloDa(s.testo||frasi.join("\n"),frasi,materia);
-  if(!titoloValido(titolo))titolo=materia!=="Altro"?("Argomento di "+materia):"Argomento da studiare";
-  const riparata=Object.assign({},s,{
-    materia,titolo,frasi,parole,
-    domanda:"Che cosa hai capito di questa scheda?",
-    risposta:frasi[0]||s.risposta||"",
-    quiz:generaQuiz(frasi,parole)
+  const sporca=schedaSporca(s);
+  // Schede vecchie sporche: niente quiz da frasi OCR rotte, niente riparazioni inventate.
+  return Object.assign({},s,{materia,sporca,quiz:sporca?[]:(Array.isArray(s.quiz)?s.quiz.filter(quizValido).slice(0,5):[])});
+}
+function riparaScheda(s){return preparaScheda(s);}
+
+/* ===== Gemini via Firebase AI Logic (motore principale foto/testo) =====
+   Nessuna chiave Gemini nel codice: Firebase AI Logic chiama Gemini dal
+   progetto ricordafacile, protetto da App Check (reCAPTCHA Enterprise).
+   La site key qui sotto è pubblica per natura, non è una password. */
+const RECAPTCHA_SITE_KEY="6Lcf50ouAAAAAIqKTzYf3QvLELJeYg-ZEN1qZUd4";
+const MODELLI_GEMINI=["gemini-3.8-flash","gemini-3.5-flash-lite"];
+const MSG_IA="Non sono riuscito a collegarmi a Gemini. Controlla internet e tocca Riprova.";
+function erroreIA(e){
+  const m=String((e&&e.message)||e||"");
+  if(/429|quota|rate.?limit|resource.?exhausted/i.test(m))return "Limite gratuito di Gemini raggiunto per ora. Riprova più tardi: nessuna scheda è stata creata.";
+  if(/app.?check|403|permission|unauthorized|forbidden/i.test(m))return "Controllo di sicurezza non riuscito. Apri Studio DSA dal link pubblico e tocca Riprova.";
+  if(/network|fetch|offline|internet|timeout|timed out/i.test(m))return "Connessione non riuscita. Controlla internet e tocca Riprova.";
+  return MSG_IA;
+}
+function modelloNonDisponibile(e){
+  return /404|not.?found|model.*(unavailable|not supported|not available)|unavailable.*model/i.test(String((e&&e.message)||e||""));
+}
+function promptScheda(materia,daFoto){
+  return [
+    "Sei un insegnante paziente. Prepara una scheda di studio in italiano semplice.",
+    "La studentessa è in terza liceo e ha dislessia, disortografia e discalculia.",
+    daFoto?"Leggi solo la pagina nella foto. La foto può essere girata di lato: raddrizzala mentalmente. Ignora didascalie, numeri di pagina e parti tagliate.":"Leggi solo il testo incollato qui sotto.",
+    "Non inventare fatti, nomi o date che non ci sono nella fonte.",
+    "Traduci in parole semplici: una idea per frase, frasi di massimo circa 12 parole.",
+    "Spiega le parole difficili tra parentesi, con parole facili.",
+    "Materia scelta dall'utente: "+materia+". In materiaSuggerita metti una materia solo se è chiara dalla fonte, altrimenti stringa vuota.",
+    daFoto?"Se la foto non si legge bene (troppo piccola, sfocata, tagliata o girata in modo illeggibile), metti leggibile=false, spiega in motivoNonLeggibile in una frase semplice e lascia gli altri campi vuoti. Non inventare una scheda.":"Se il testo è troppo corto o senza senso, metti leggibile=false e spiega in motivoNonLeggibile in una frase semplice.",
+    "Se è leggibile, compila tutto: titolo pulito e corto; esattamente 3 frasi semplici; un esempio concreto dalla fonte; 3-5 parole importanti con spiegazione breve; schema ad albero con esattamente 3 rami (nome corto, sottotitolo, 2-3 punti brevi, un esempio); quiz di massimo 4 domande di comprensione con 3 opzioni sensate ciascuna e la risposta giusta copiata uguale a una delle opzioni; una domanda aperta finale con la sua risposta semplice.",
+    "Le opzioni del quiz devono essere frasi o parole con senso compiuto: mai articoli, preposizioni o frammenti.",
+    "Rispondi solo con il JSON richiesto."
+  ].join("\n");
+}
+function schemaScheda(Schema){
+  const testo=()=>Schema.string();
+  return Schema.object({properties:{
+    leggibile:Schema.boolean(),
+    motivoNonLeggibile:testo(),
+    titolo:testo(),
+    materiaSuggerita:testo(),
+    frasi:Schema.array({items:testo(),maxItems:3}),
+    esempio:testo(),
+    paroleImportanti:Schema.array({items:Schema.object({properties:{parola:testo(),spiegazione:testo()}}),maxItems:5}),
+    rami:Schema.array({items:Schema.object({properties:{
+      nome:testo(),sottotitolo:testo(),
+      punti:Schema.array({items:testo(),maxItems:3}),
+      esempio:testo()
+    }}),maxItems:3}),
+    quiz:Schema.array({items:Schema.object({properties:{
+      domanda:testo(),
+      opzioni:Schema.array({items:testo(),maxItems:3}),
+      giusta:testo(),
+      spiegazione:testo()
+    }}),maxItems:4}),
+    domandaAperta:testo(),
+    rispostaAperta:testo()
+  },optionalProperties:["motivoNonLeggibile","materiaSuggerita"]});
+}
+const pulisciCampo=t=>String(t==null?"":t).replace(/\s+/g," ").trim();
+function validaRispostaIA(grezzo,materiaScelta,foto,testoFonte,modello){
+  let o=grezzo;
+  if(typeof o==="string"){try{o=JSON.parse(o);}catch(e){throw new Error("Risposta Gemini non valida.");}}
+  if(!o||typeof o!=="object")throw new Error("Risposta Gemini non valida.");
+  if(o.leggibile!==true){
+    const err=new Error(pulisciCampo(o.motivoNonLeggibile)||MSG_FOTO);
+    err.nonLeggibile=true;throw err;
+  }
+  const titolo=pulisciCampo(o.titolo);
+  const frasi=(Array.isArray(o.frasi)?o.frasi:[]).map(pulisciCampo).filter(Boolean).slice(0,3);
+  const esempio=pulisciCampo(o.esempio);
+  if(!titoloValido(titolo)||frasi.length<3||frasi.some(fraseRotta)||!esempio||fraseRotta(esempio)){
+    throw new Error("Risposta Gemini non valida.");
+  }
+  const paroleDettaglio=(Array.isArray(o.paroleImportanti)?o.paroleImportanti:[])
+    .map(x=>({parola:pulisciCampo(x&&x.parola),spiegazione:pulisciCampo(x&&x.spiegazione)}))
+    .filter(x=>x.parola&&x.spiegazione&&opzioneValida(x.parola)&&!fraseRotta(x.spiegazione))
+    .slice(0,5);
+  if(paroleDettaglio.length<2)throw new Error("Risposta Gemini non valida.");
+  const colori=[["#5b4bc4","#f3f0ff"],["#d81e4f","#ffeef4"],["#0a8a5f","#e8f5ef"]];
+  const ramiGrezzi=Array.isArray(o.rami)?o.rami:[];
+  if(ramiGrezzi.length!==3)throw new Error("Risposta Gemini non valida.");
+  const rami=ramiGrezzi.map((r,i)=>{
+    const nome=pulisciCampo(r&&r.nome),sottotitolo=pulisciCampo(r&&r.sottotitolo);
+    const punti=(Array.isArray(r&&r.punti)?r.punti:[]).map(pulisciCampo).filter(Boolean).slice(0,3);
+    const es=pulisciCampo(r&&r.esempio);
+    if(!nome||punti.length<2||punti.some(fraseRotta)||!es||fraseRotta(es))throw new Error("Risposta Gemini non valida.");
+    return {nome,colore:colori[i][0],sfondo:colori[i][1],
+      sotto:[{titolo:sottotitolo||nome,punti,esempio:es}]};
   });
-  if(riparata.albero){
-    riparata.albero=Object.assign({},riparata.albero,{titolo});
-    if(Array.isArray(riparata.albero.rami)){
-      const generici=["Che cosa è","Come funziona","Da ricordare"];
-      riparata.albero.rami=riparata.albero.rami.map((r,i)=>Object.assign({},r,{
-        nome:parolaConcetto(r.nome)?r.nome:(parole[i]?parole[i][0].toUpperCase()+parole[i].slice(1):generici[i]||"Da ricordare")
-      }));
+  let quiz=(Array.isArray(o.quiz)?o.quiz:[]).map(q=>({
+    domanda:pulisciCampo(q&&q.domanda),
+    opzioni:(Array.isArray(q&&q.opzioni)?q.opzioni:[]).map(pulisciCampo).filter(Boolean).slice(0,3),
+    giusta:pulisciCampo(q&&q.giusta),
+    spiegazione:pulisciCampo(q&&q.spiegazione)
+  })).filter(quizValido).slice(0,4);
+  if(quiz.length<2)throw new Error("Risposta Gemini non valida.");
+  const domanda=pulisciCampo(o.domandaAperta)||"Che cosa hai capito di questa scheda?";
+  const risposta=pulisciCampo(o.rispostaAperta)||frasi[0];
+  if(fraseRotta(domanda)||fraseRotta(risposta))throw new Error("Risposta Gemini non valida.");
+  quiz.push({domanda,opzioni:null,giusta:risposta,aperta:true});
+  const suggerita=pulisciCampo(o.materiaSuggerita);
+  const materia=(materiaScelta&&materiaScelta!=="Altro")?materiaScelta
+    :(MATERIE.some(m=>m[0]===suggerita)?suggerita:(materiaScelta||"Altro"));
+  return {id:Date.now()+Math.floor(Math.random()*1000),materia,titolo,frasi,esempio,
+    parole:paroleDettaglio.map(x=>x.parola),paroleDettaglio,domanda,risposta,
+    albero:{titolo,rami},quiz,testo:String(testoFonte||"").slice(0,6000),
+    foto:foto||"",data:new Date().toISOString().slice(0,10),
+    generataIA:true,motoreIA:modello,sporca:false};
+}
+async function generaConGemini(parti,materiaScelta,foto,testoFonte){
+  const appF=await getFirebaseApp();
+  const {getAI,getGenerativeModel,GoogleAIBackend,Schema}=
+    await import("https://www.gstatic.com/firebasejs/13.5.1/firebase-ai.js");
+  const ai=getAI(appF,{backend:new GoogleAIBackend()});
+  const schema=schemaScheda(Schema);
+  let ultimoErrore=null;
+  for(const nomeModello of MODELLI_GEMINI){
+    try{
+      const model=getGenerativeModel(ai,{model:nomeModello,generationConfig:{
+        responseMimeType:"application/json",responseSchema:schema,temperature:0.3
+      }},{timeout:120000});
+      const result=await model.generateContent(parti);
+      const testo=result&&result.response&&result.response.text?result.response.text():"";
+      return validaRispostaIA(testo,materiaScelta,foto,testoFonte,nomeModello);
+    }catch(e){
+      if(e&&e.nonLeggibile)throw e;
+      ultimoErrore=e;
+      // Modello non disponibile o risposta non valida: prova il secondo Flash.
+      // Altri errori (quota, App Check, rete): fermati, niente scheda finta.
+      if(!modelloNonDisponibile(e)&&!/Risposta Gemini non valida/.test(String(e&&e.message||"")))break;
     }
   }
-  return riparata;
-}
-function generaScheda(testo,materia,foto,daFoto,confidenza){
-  const pulito=pulisciTesto(testo);
-  const candidate=frasiDi(pulito,"");
-  const titolo=titoloDa(pulito,candidate.map(x=>x.testo),materia);
-  const metriche=metricheTesto(pulito,confidenza);
-  const chiavePreliminari=paroleChiave(pulito,6);
-  if(daFoto&&(pulito.length<420||candidate.length<3||metriche.punteggio<50||metriche.rapportoImpossibili>0.14||chiavePreliminari.length<3||!titoloValido(titolo))){
-    throw new Error(MSG_FOTO);
-  }
-  if(candidate.length<2)throw new Error(daFoto?MSG_FOTO:"Non ho trovato abbastanza frasi complete da leggere.");
-  const migliori=[...candidate].sort((a,b)=>b.score-a.score).slice(0,9);
-  const scelte=[...migliori].sort((a,b)=>a.ordine-b.ordine);
-  const tre=[...new Set(scelte.map(x=>accorcia(x.testo,18)))].slice(0,3);
-  if(tre.length<3&&daFoto)throw new Error(MSG_FOTO);
-  const chiave=chiavePreliminari;
-  const conEsempio=migliori.find(x=>/esempio|per esempio/i.test(x.testo));
-  const esempio=conEsempio?accorcia(conEsempio.testo,20):
-    ("Guarda la parola «"+(chiave[0]||titolo)+"» nella pagina: da lì capisci l'idea principale.");
-  const domanda="Che cosa hai capito di questa scheda?";
-  const risposta=tre[0];
-  const colori=[["#5b4bc4","#f3f0ff"],["#d81e4f","#ffeef4"],["#0a8a5f","#e8f5ef"]];
-  const nomiRami=["Che cosa è","Come funziona","Da ricordare"];
-  const gruppi=[[],[],[]];
-  scelte.forEach((x,i)=>gruppi[i%3].push(x.testo));
-  const albero={titolo,rami:gruppi.map((g,i)=>{
-    const punti=(g.length?g:[tre[i]]).slice(0,3).map(f=>accorcia(f,15));
-    const nome=chiave[i]?chiave[i][0].toUpperCase()+chiave[i].slice(1):nomiRami[i];
-    return {nome,colore:colori[i][0],sfondo:colori[i][1],
-      sotto:[{titolo:nomiRami[i],punti,esempio:i===0?esempio:accorcia(g[0]||tre[i],16)}]};
-  })};
-  const quiz=generaQuiz(scelte.map(x=>accorcia(x.testo,18)),chiave);
-  if(daFoto&&quiz.length<2)throw new Error(MSG_FOTO);
-  return {id:Date.now()+Math.floor(Math.random()*1000),materia,titolo,frasi:tre,esempio,
-    parole:chiave,domanda,risposta,albero,quiz,testo:pulito.slice(0,6000),
-    foto:foto||"",data:new Date().toISOString().slice(0,10)};
+  throw new Error(erroreIA(ultimoErrore));
 }
 function aggiungiScheda(scheda,apri){
   dati.schede.unshift(scheda);salva();
   if(apri)apriScheda(scheda.id);
   return scheda;
 }
-function elaboraTesto(){
+let testoInCorso=false;
+async function elaboraTesto(){
+  if(testoInCorso)return;
   const t=$("testo-incollato").value.trim();
   if(t.length<20)return alert("Incolla un po' più di testo, così posso fare la scheda.");
-  try{aggiungiScheda(generaScheda(t,materiaSel,"",false),true);$("testo-incollato").value="";}
-  catch(e){alert(e.message);}
+  testoInCorso=true;$("btn-testo").disabled=true;
+  const box=$("progresso-testo");
+  box.innerHTML=`<div class="progresso">🤖 Gemini sta leggendo e semplificando il testo…</div>`;
+  try{
+    const scheda=await generaConGemini([promptScheda(materiaSel,false),"\n\nTESTO DA STUDIARE:\n"+t.slice(0,12000)],materiaSel,"",t);
+    aggiungiScheda(scheda,true);$("testo-incollato").value="";box.innerHTML="";
+  }catch(e){
+    const msg=e&&e.nonLeggibile?("⚠️ "+e.message+" Incolla un testo più completo e riprova."):("⚠️ "+e.message);
+    box.innerHTML=`<div class="progresso">${esc(msg)}<br><button class="btn verde" onclick="elaboraTesto()">🔁 Riprova</button></div>`;
+  }finally{testoInCorso=false;$("btn-testo").disabled=false;}
 }
 
-/* ===== Foto: raddrizzamento, OCR italiano e controllo qualità ===== */
+/* ===== Foto pagina: Gemini vision via Firebase AI Logic ===== */
 function caricaImmagine(file){
   return new Promise((res,rej)=>{
     const img=new Image(),url=URL.createObjectURL(file);
@@ -526,73 +475,15 @@ function caricaImmagine(file){
     img.src=url;
   });
 }
-function canvasImmagine(img,gradi,maxDim,perOcr){
-  const ruota=gradi===90||gradi===270;
-  const larghezza=ruota?img.height:img.width,altezza=ruota?img.width:img.height;
-  const scala=Math.min(1,maxDim/Math.max(larghezza,altezza));
+function canvasImmagine(img,maxDim,qualita){
+  const scala=Math.min(1,maxDim/Math.max(img.width,img.height));
   const c=document.createElement("canvas");
-  c.width=Math.max(1,Math.round(larghezza*scala));
-  c.height=Math.max(1,Math.round(altezza*scala));
-  const ctx=c.getContext("2d",{willReadFrequently:!!perOcr});
+  c.width=Math.max(1,Math.round(img.width*scala));
+  c.height=Math.max(1,Math.round(img.height*scala));
+  const ctx=c.getContext("2d");
   ctx.fillStyle="#fff";ctx.fillRect(0,0,c.width,c.height);
-  ctx.save();
-  ctx.translate(c.width/2,c.height/2);
-  ctx.rotate(gradi*Math.PI/180);
-  ctx.drawImage(img,-img.width*scala/2,-img.height*scala/2,img.width*scala,img.height*scala);
-  ctx.restore();
-  if(perOcr){
-    const datiImg=ctx.getImageData(0,0,c.width,c.height),px=datiImg.data;
-    for(let i=0;i<px.length;i+=4){
-      let grigio=0.299*px[i]+0.587*px[i+1]+0.114*px[i+2];
-      grigio=Math.max(0,Math.min(255,(grigio-128)*1.28+138));
-      px[i]=px[i+1]=px[i+2]=grigio;
-    }
-    ctx.putImageData(datiImg,0,0);
-  }
-  return c.toDataURL("image/jpeg",perOcr?0.88:0.72);
-}
-let tesseractPronto=null;
-function caricaTesseract(){
-  if(window.Tesseract)return Promise.resolve();
-  if(tesseractPronto)return tesseractPronto;
-  tesseractPronto=new Promise((res,rej)=>{
-    const sc=document.createElement("script");
-    sc.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
-    sc.onload=res;sc.onerror=()=>rej(new Error("Lettore foto non caricato: serve internet la prima volta."));
-    document.head.appendChild(sc);
-  });
-  return tesseractPronto;
-}
-async function leggiFoto(dataUrl,progresso){
-  await caricaTesseract();
-  const r=await Tesseract.recognize(dataUrl,"ita",{
-    workerPath:"https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/worker.min.js",
-    corePath:"https://cdn.jsdelivr.net/npm/tesseract.js-core@5",
-    langPath:"https://cdn.jsdelivr.net/npm/@tesseract.js-data/ita/4.0.0_best_int",
-    tessedit_pageseg_mode:"3",
-    preserve_interword_spaces:"1",
-    logger:m=>{if(m.status==="recognizing text"&&progresso)progresso(Math.round(m.progress*100));}
-  });
-  return {testo:r.data.text||"",confidenza:r.data.confidence||0};
-}
-async function scegliRotazione(img,mostra){
-  const prove=[];
-  const prova=async gradi=>{
-    mostra("🧭 Raddrizzo la pagina…");
-    const anteprima=canvasImmagine(img,gradi,760,true);
-    const letto=await leggiFoto(anteprima);
-    const pulito=pulisciTesto(letto.testo);
-    const metriche=metricheTesto(pulito,letto.confidenza);
-    const risultato={gradi,testo:letto.testo,confidenza:letto.confidenza,metriche};
-    prove.push(risultato);
-    return risultato;
-  };
-  const dritta=await prova(0);
-  if(dritta.metriche.punteggio>=58&&dritta.metriche.parole>=70)return dritta;
-  const laterali=[await prova(90),await prova(270)];
-  let migliore=[dritta,...laterali].sort((a,b)=>b.metriche.punteggio-a.metriche.punteggio)[0];
-  if(migliore.metriche.punteggio<58)migliore=[migliore,await prova(180)].sort((a,b)=>b.metriche.punteggio-a.metriche.punteggio)[0];
-  return migliore;
+  ctx.drawImage(img,0,0,c.width,c.height);
+  return c.toDataURL("image/jpeg",qualita||0.82);
 }
 let fotoInCorso=false;
 async function elaboraFoto(){
@@ -605,25 +496,29 @@ async function elaboraFoto(){
     for(let i=0;i<files.length;i++){
       const mostra=t=>{box.innerHTML=`<div class="progresso">${esc(t)} Foto ${i+1} di ${files.length} · schede già salvate: ${fatte}</div>`;};
       try{
-        mostra("🧭 Raddrizzo la pagina…");
+        mostra("🤖 Gemini sta leggendo la pagina…");
         const img=await caricaImmagine(files[i]);
-        const rotazione=await scegliRotazione(img,mostra);
-        mostra("🔎 Leggo la pagina…");
-        const perOcr=canvasImmagine(img,rotazione.gradi,2000,true);
-        const letto=await leggiFoto(perOcr,p=>mostra("🔎 Leggo la pagina: "+p+"%…"));
-        const foto=canvasImmagine(img,rotazione.gradi,1100,false);
-        const scheda=generaScheda(letto.testo,materiaSel,foto,true,letto.confidenza);
+        // Per Gemini: immagine grande abbastanza per il testo piccolo.
+        const perGemini=canvasImmagine(img,1800,0.84);
+        // Per l'archivio sincronizzato: copia più leggera.
+        const foto=canvasImmagine(img,1100,0.72);
+        const scheda=await generaConGemini([
+          promptScheda(materiaSel,true),
+          {inlineData:{data:perGemini.split(",")[1],mimeType:"image/jpeg"}}
+        ],materiaSel,foto,"");
         fatte++;
         aggiungiScheda(scheda,fatte===1);
         box.innerHTML=`<div class="progresso">✅ Scheda ${fatte} salvata.${i+1<files.length?" Leggo la prossima foto…":""}</div>`;
-      }catch(e){errori.push(e.message===MSG_FOTO?MSG_FOTO:("Foto "+(i+1)+": "+e.message));}
+      }catch(e){
+        errori.push(e&&e.nonLeggibile?MSG_FOTO:("Foto "+(i+1)+": "+e.message));
+      }
     }
   }finally{
     fotoInCorso=false;$("btn-foto").disabled=false;
-    if(errori.length&&!fatte&&errori.every(e=>e===MSG_FOTO)){
-      box.innerHTML=`<div class="progresso">⚠️ ${esc(MSG_FOTO)}<br><small>Pagina dritta · tutta la pagina · luce buona · se il testo è piccolo, fotografa metà pagina alla volta.</small></div>`;
+    if(errori.length){
+      box.innerHTML=`<div class="progresso">⚠️ ${fatte?("Salvate "+fatte+" schede. "):""}${esc(errori.join(" · "))}<br><small>Pagina dritta · tutta la pagina · luce buona · se il testo è piccolo, fotografa metà pagina alla volta.</small><br><button class="btn verde" onclick="elaboraFoto()">🔁 Riprova</button></div>`;
     }else{
-      box.innerHTML=`<div class="progresso">${errori.length?("⚠️ Salvate "+fatte+" schede. "+errori.join(" · ")):("✅ Fatto: "+fatte+(fatte===1?" scheda salvata.":" schede salvate."))}</div>`;
+      box.innerHTML=`<div class="progresso">✅ Fatto: ${fatte} ${fatte===1?"scheda salvata":"schede salvate"}.</div>`;
     }
   }
 }
@@ -639,8 +534,9 @@ function renderScheda(){
   const s=schedaAperta;if(!s)return;
   const c=coloreMateria(s.materia);
   let h=`<span class="materia" style="background:${c}">${esc(s.materia)}</span>
-  <h2>${esc(s.titolo)}</h2>
-  <div class="toggle">
+  <h2>${esc(s.titolo)}</h2>`;
+  if(s.sporca)h+=`<div class="correzione">⚠️ Questa è una vecchia scheda letta male.<br>Eliminala e rifai la foto: ora la legge Gemini e la riscrive semplice.<br><button class="btn verde" onclick="vai('foto')">📷 Rifai la foto</button></div>`;
+  h+=`<div class="toggle">
     <button class="${vistaScheda==="albero"?"sel":""}" onclick="vistaScheda='albero';renderScheda()">🌳 Schema ad albero</button>
     <button class="${vistaScheda==="semplice"?"sel":""}" onclick="vistaScheda='semplice';renderScheda()">📄 Scheda semplice</button>
   </div>`;
@@ -672,8 +568,9 @@ function renderScheda(){
     <div class="${p.tipo}">${esc(p.testo)}</div>
     <button class="btn secondario" onclick="parla(${JSON.stringify(p.testo).replace(/"/g,"&quot;")})">🔊 Ascolta</button>`;
     if(passoScheda<passi.length-1)h+=`<button class="btn verde" onclick="passoScheda++;renderScheda()">AVANTI ▶️</button>`;
-    else h+=`<button class="btn verde" onclick="avviaRipasso(${s.id})">🧠 Ripassa con le domande</button>`;
-    if(s.parole&&s.parole.length)h+=`<h3>Parole importanti</h3><div class="parole">${s.parole.map(p2=>`<span>${esc(p2)}</span>`).join("")}</div>`;
+    else if(!s.sporca)h+=`<button class="btn verde" onclick="avviaRipasso(${s.id})">🧠 Ripassa con le domande</button>`;
+    if(s.paroleDettaglio&&s.paroleDettaglio.length)h+=`<h3>Parole importanti</h3>`+s.paroleDettaglio.map(x=>`<div class="frase"><b>${esc(x.parola)}</b> = ${esc(x.spiegazione)}</div>`).join("");
+    else if(s.parole&&s.parole.length)h+=`<h3>Parole importanti</h3><div class="parole">${s.parole.map(p2=>`<span>${esc(p2)}</span>`).join("")}</div>`;
   }
   if(s.foto)h+=`<h3>La pagina del libro</h3><img class="foto-scheda" src="${s.foto}" alt="Foto della pagina">`;
   h+=`<div><button class="btn secondario" onclick="vai('materie')">🎨 Tutte le schede</button>
@@ -693,17 +590,19 @@ function renderMaterie(){
   $("lista-schede").innerHTML=lista.length?lista.map(s=>`
     <div class="scheda-item" onclick="apriScheda(${s.id})">
       ${s.foto?`<img src="${s.foto}" alt="">`:`<span class="pallino" style="background:${coloreMateria(s.materia)}"></span>`}
-      <div><b>${esc(s.titolo)}</b><br><small>${esc(s.materia)} · ${esc(s.data||"")}</small></div>
+      <div><b>${esc(s.titolo)}</b><br><small>${esc(s.materia)} · ${esc(s.data||"")}${s.sporca?" · ⚠️ da rifare":""}</small></div>
     </div>`).join("")
     :`<div class="card">Nessuna scheda ancora.<br>Tocca <b>Foto pagina</b> o <b>Incolla testo</b> per crearne una.</div>`;
 }
 
 /* ===== Ripasso quiz ===== */
 let quizCoda=[],quizIdx=0,quizScheda=null;
+let schedaSporcaRipasso=null;
 function avviaRipasso(id){
   dati.schede=dati.schede.map(riparaScheda);salvaLocale();
-  const sorgenti=(id?dati.schede.filter(s=>s.id===id):dati.schede)
-    .filter(s=>s.quiz&&s.quiz.length);
+  const scelte=id?dati.schede.filter(s=>s.id===id):dati.schede;
+  schedaSporcaRipasso=scelte.find(s=>s.sporca)||null;
+  const sorgenti=scelte.filter(s=>!s.sporca&&s.quiz&&s.quiz.length);
   quizCoda=[];
   // Massimo 5 domande per sessione, a turno tra le schede.
   for(let giro=0;quizCoda.length<5;giro++){
@@ -721,13 +620,17 @@ function eliminaSchedaQuiz(){
   if(!confirm("Eliminare questa scheda?"))return;
   const id=quizScheda.id;
   dati.schede=dati.schede.filter(s=>s.id!==id);salva();
+  if(schedaSporcaRipasso&&schedaSporcaRipasso.id===id)schedaSporcaRipasso=null;
   quizCoda=quizCoda.filter(x=>x.scheda.id!==id);
   if(quizIdx>=quizCoda.length)quizIdx=Math.max(0,quizCoda.length-1);
   renderQuiz();
 }
 function renderQuiz(){
   const box=$("ripasso-contenuto");
-  if(!quizCoda.length){box.innerHTML=`<div class="card">Nessuna domanda buona da ripassare.<br>Crea una scheda con <b>Foto pagina</b> o <b>Incolla testo</b>, poi torna qui.</div>`;return;}
+  if(!quizCoda.length){
+    if(schedaSporcaRipasso){quizScheda=schedaSporcaRipasso;
+      box.innerHTML=`<div class="card">⚠️ Questa vecchia scheda è stata letta male.<br>Non faccio domande su frasi rotte.<br>Eliminala e rifai la foto: ora la legge Gemini.<br><button class="btn verde" onclick="vai('foto')">📷 Rifai la foto</button><button class="btn rosso" onclick="eliminaSchedaQuiz()">🗑️ Elimina questa scheda</button></div>`;return;}
+    box.innerHTML=`<div class="card">Nessuna domanda buona da ripassare.<br>Crea una scheda con <b>Foto pagina</b> o <b>Incolla testo</b>, poi torna qui.</div>`;return;}
   if(quizIdx>=quizCoda.length){
     box.innerHTML=`<div class="card"><h3>🎉 Finito, brava!</h3><p>Hai ripassato ${quizCoda.length} domande, senza voto e senza fretta.</p>
     <button class="btn verde" onclick="avviaRipasso()">🔁 Altre domande</button>
@@ -745,7 +648,7 @@ function renderQuiz(){
 function rispondiQuiz(o){
   const {q}=quizCoda[quizIdx];
   const ok=o===q.giusta;
-  $("quiz-risposta").innerHTML=`<div class="${ok?"esempio":"correzione"}">${ok?"✅ Giusto, brava!":"💛 Quasi! La parola giusta è <b>"+esc(q.giusta)+"</b>. Va bene così, si impara provando."}</div>
+  $("quiz-risposta").innerHTML=`<div class="${ok?"esempio":"correzione"}">${ok?"✅ Giusto, brava!":"💛 Quasi! La risposta giusta è <b>"+esc(q.giusta)+"</b>. Va bene così, si impara provando."}${q.spiegazione?"<br>"+esc(q.spiegazione):""}</div>
   <button class="btn verde" onclick="quizIdx++;renderQuiz()">AVANTI ▶️</button>`;
 }
 function mostraRisposta(){
@@ -896,6 +799,20 @@ const firebaseConfig={
   appId: "1:602544934898:web:2fb6d3f7a21c2a22e1e56b"
 };
 const SD_CLIENT=Math.random().toString(36).slice(2);
+let firebaseAppPromise=null;
+function getFirebaseApp(){
+  if(firebaseAppPromise)return firebaseAppPromise;
+  firebaseAppPromise=(async()=>{
+    const {initializeApp}=await import("https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js");
+    const {initializeAppCheck,ReCaptchaEnterpriseProvider}=await import("https://www.gstatic.com/firebasejs/13.5.1/firebase-app-check.js");
+    const appF=initializeApp(firebaseConfig);
+    // App Check prima di qualsiasi chiamata Gemini (getAI avviene dopo).
+    initializeAppCheck(appF,{provider:new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY),isTokenAutoRefreshEnabled:true});
+    return appF;
+  })();
+  firebaseAppPromise.catch(()=>{firebaseAppPromise=null;});
+  return firebaseAppPromise;
+}
 let sdRef=null,sdTimer=null,sdUltimo=0,sdPronto=false;
 const stato=t=>{$("stato").textContent=t;};
 function pushSync(){
@@ -903,7 +820,7 @@ function pushSync(){
   clearTimeout(sdTimer);
   sdTimer=setTimeout(async()=>{
     try{
-      const {set}=await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js");
+      const {set}=await import("https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js");
       sdUltimo=Date.now();
       await set(sdRef,{studioDsa:{json:JSON.stringify(dati),aggiornato:sdUltimo,origine:SD_CLIENT}});
       stato("☁️ Sincronizzato su tutti i dispositivi");
@@ -912,10 +829,9 @@ function pushSync(){
 }
 async function avviaSync(code){
   try{
-    const {initializeApp}=await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
-    const {getDatabase,ref,onValue,get}=await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js");
-    const {getAuth,signInAnonymously}=await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js");
-    const appF=initializeApp(firebaseConfig);
+    const {getDatabase,ref,onValue,get}=await import("https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js");
+    const {getAuth,signInAnonymously}=await import("https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js");
+    const appF=await getFirebaseApp();
     await signInAnonymously(getAuth(appF));
     sdRef=ref(getDatabase(appF),"famiglia/"+code+"-studiodsa/compiti");
     const snap=await get(sdRef);

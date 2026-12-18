@@ -24,32 +24,38 @@ a branch → `main` / root.
    Mac/Windows (Chrome/Edge): icona di installazione nella barra indirizzi,
    oppure salva il link nei preferiti.
 
-Senza codice o senza internet l'app funziona lo stesso, ma schede e foto
-restano solo su quel dispositivo.
+Senza codice le schede restano solo su quel dispositivo. Per creare schede
+da foto o testo serve internet: le legge Gemini (vedi sotto). Matematica,
+scrittura e schede già salvate funzionano anche offline.
 
 ## Cosa fa
 
 - Home con 6 bottoni grandi: Foto pagina, Incolla testo, Materie, Ripassa,
   Scrittura, Matematica.
-- Foto pagina: guida semplice (pagina dritta, tutta la pagina, luce buona;
-  testo piccolo = metà pagina alla volta), raddrizzamento automatico con
-  anteprima ruotata (0/90/270/180 gradi) scelta dal punteggio italiano,
-  OCR finale più grande e contrastato, pulizia di sillabazioni, didascalie
-  e parole impossibili, controllo qualità: se la pagina non si legge bene
-  non crea una scheda finta e chiede una foto più dritta e vicina.
-- Scheda una alla volta: titolo, 3 frasi corte, esempio, parole importanti,
-  domanda e AVANTI, Ascolta, A+/A−.
+- Foto pagina e Incolla testo: motore principale **Google Gemini** tramite
+  Firebase AI Logic (progetto Firebase esistente di RicordaFacile, piano
+  Spark gratuito, provider Gemini Developer API, App Check con
+  reCAPTCHA Enterprise per il dominio `nasaco1.github.io`). Modello
+  `gemini-3.8-flash`, riserva `gemini-3.5-flash-lite` se il primo non è
+  disponibile. **Nessuna chiave API da inserire sui dispositivi** e nessuna
+  chiave Gemini nel codice pubblicato: la site key reCAPTCHA nel codice è
+  pubblica per natura. Foto (max 1800 px) e testo incollato vanno a Google
+  Gemini, che li riscrive in italiano semplice: titolo, 3 frasi corte,
+  esempio, parole importanti spiegate, schema ad albero a 3 rami, quiz di
+  comprensione. Se la foto non si legge, Gemini lo segnala e l'app chiede
+  una foto dritta e vicina senza salvare schede finte. Se Gemini o App Check
+  falliscono, l'app mostra un errore semplice con bottone Riprova: non
+  ripiega sulla vecchia generazione locale da OCR.
+- Scheda una alla volta: titolo, 3 frasi corte, esempio, parole importanti
+  spiegate, domanda e AVANTI, Ascolta, A+/A−.
 - Schema ad albero: titolo in alto, 3 rami colorati (viola/rosso/verde) con
   frecce, sottoschede con punti brevi ed esempio con lampadina; sul telefono
   rami impilati; passaggio Schema ad albero / Scheda semplice.
-- Quiz una domanda alla volta, senza voto, massimo 5 domande per sessione.
-  Domande solo dal contenuto vero della scheda (completa la frase con una
-  parola chiave, più una domanda aperta di comprensione): mai domande sul
-  titolo, mai articoli/preposizioni come opzioni, mai parole OCR spazzatura.
-  Titoli OCR non validi (es. sigle senza senso) vengono sostituiti da un
-  titolo pulito o da «Argomento di [materia]»; le schede già salvate sporche
-  vengono riparate al volo in Materie/Ripassa senza cancellare dati, con
-  bottone «Elimina questa scheda» anche in Ripassa.
+- Quiz una domanda alla volta, senza voto, massimo 5 domande per sessione
+  (4 di comprensione + 1 aperta), opzioni sensate generate da Gemini.
+  Le vecchie schede locali lette male (frasi OCR rotte) sono marcate
+  «da rifare»: in Ripassa non generano domande, l'app propone di eliminarle
+  e rifare la foto. Bottone «Elimina questa scheda» in scheda e Ripassa.
 - Scrittura: dettatura dove il browser la supporta, correzione gentile una
   parola alla volta (errori comuni: ho/ha, perché, c'è, ecc.).
 - Matematica: un passaggio alla volta, calcolatrice che legge le cifre,
@@ -60,15 +66,19 @@ restano solo su quel dispositivo.
 
 ## Limiti noti (onesti)
 
-- La generazione è locale e strutturata dal testo letto: non è un'IA esterna
-  che "traduce" la pagina. Correzione del 2026-12-18 dopo la prima foto vera
-  (pagina d'arte a colonne, parola OCR inesistente «rctino»): rotazione
-  automatica, pulizia OCR e controllo qualità. Resta da riprovare la stessa
-  pagina dal link pubblicato; foto prospettiche o con testo molto piccolo
-  possono ancora richiedere metà pagina alla volta.
+- Gemini usa il piano gratuito: ha limiti di quota (richieste al minuto e
+  al giorno). Se il limite è raggiunto, l'app lo dice e si riprova più
+  tardi; nessuna scheda finta viene creata.
+- App Check è registrato per il dominio pubblico `nasaco1.github.io`:
+  la generazione Gemini va provata dal link pubblicato, non in locale.
+- La qualità dipende dalla foto: pagina dritta, tutta la pagina, luce
+  buona; se il testo è piccolo, metà pagina alla volta. Gemini non deve
+  inventare: se non legge, lo segnala.
+- Foto e testi incollati vengono inviati a Google Gemini tramite Firebase
+  per essere semplificati. Non fotografare documenti personali o dati
+  sensibili: solo pagine di studio.
 - La correzione scrittura copre gli errori più comuni, non tutto.
 - La dettatura dipende dal browser (meglio Chrome/Edge; su iPhone/iPad può
   mancare: resta la tastiera con dettatura di sistema).
-- La prima lettura foto richiede internet per scaricare il lettore OCR;
-  dopo, l'app si apre anche offline (service worker), ma la sincronizzazione
-  richiede internet.
+- Offline l'app si apre (service worker, cache `studio-dsa-v4`) e mostra le
+  schede salvate; sincronizzazione e Gemini richiedono internet.
