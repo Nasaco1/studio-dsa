@@ -105,7 +105,8 @@ textarea{min-height:150px}
       <input type="file" id="input-foto" accept="image/*" multiple style="font-size:1em">
       <div id="progresso-foto"></div>
       <button class="btn verde" id="btn-foto" onclick="elaboraFoto()">✅ Crea scheda</button>
-      <p class="nota">La foto viene letta su questo dispositivo. Ogni scheda si apre e si salva appena è pronta.</p>
+      <div class="esempio"><b>📸 Foto che si legge bene</b><br>Pagina dritta · tutta la pagina · luce buona · se il testo è piccolo, fotografa metà pagina alla volta.</div>
+      <p class="nota">La foto viene raddrizzata e letta su questo dispositivo. Ogni scheda si apre e si salva appena è pronta.</p>
     </div>
   </section>
 
@@ -203,51 +204,215 @@ renderMaterieBottoni("mat-testo",materiaSel,"selMateria");
 
 /* ===== Generazione locale scheda + albero + quiz ===== */
 const STOP=new Set("della delle degli dello nella nelle negli sono essere anche come questo questa questi queste perché quando dove quale quali molto poco più meno tra fra con per che non una uno gli le il lo la di a da in su e o è si ci ne se ma del dal al alla alle ai agli nel sul sulla sulle dei dai".split(" "));
-function pulisciTesto(t){return String(t||"").replace(/\r/g,"").replace(/[ \t]+/g," ").replace(/\n{3,}/g,"\n\n").trim();}
-function frasiDi(t){
-  const righe=pulisciTesto(t).split("\n").map(r=>r.trim()).filter(r=>r.length>2);
-  let frasi=[];
-  righe.forEach(r=>{r.split(/(?<=[.!?])\s+/).forEach(f=>{f=f.trim();if(f.length>12)frasi.push(f);});});
-  if(!frasi.length&&righe.length)frasi=righe;
-  return frasi;
+const COMUNI=new Set(("il lo la i gli le un uno una di a da in con su per tra fra e o ma se che non è sono era erano fu furono ha hanno aveva come anche più meno molto poco questo questa questi queste quello quella quelli quelle dove quando perché quale quali chi cosa del dello della dei degli delle nel nello nella nei negli nelle al allo alla ai agli alle dal dallo dalla dai dagli dalle sul sullo sulla sui sugli sulle ci si ne io tu lui lei noi voi loro mio tuo suo nostro vostro essere avere fare dire potere volere sapere vedere andare venire dare prendere trovare lasciare mettere tenere sentire parlare guardare rispondere chiedere vivere morire aprire chiudere iniziare finire primo seconda secondo terza nuovo grande piccolo altro stesso ogni tutto tutti tutte niente qualcosa qualcuno sempre mai già ancora ora poi prima dopo qui là sotto sopra dentro fuori vicino lontano bene male così tanto troppo davvero infatti invece quindi però dunque inoltre infine esempio storia arte grecia greco greca secolo opera opere scultura sculture tempio città uomo uomini donna donne vita mondo tempo parte modo caso punto nome parola parole libro pagina studio scuola").split(" "));
+const NOMI_NOTI=new Set(["zeus","olimpia","tempio","sculture","metope","frontone","pitagora","mirone","fidia","sicilia","roma","grecia","ludovisi","mozia","efebo","pinakes","chitone","melqart","eracle"]);
+const MSG_FOTO="Non leggo bene questa pagina. Fai una foto dritta, più vicina, solo il pezzo da studiare.";
+function senzaAccenti(s){return String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"");}
+function paroleDi(t){return String(t||"").match(/[A-Za-zÀ-ÖØ-öø-ÿ]+(?:['’][A-Za-zÀ-ÖØ-öø-ÿ]+)?/g)||[];}
+function parolaValida(parola){
+  const originale=String(parola||"");
+  const parti=originale.toLowerCase().split(/['’]/);const p=senzaAccenti(parti.length>1&&parti[0].length<=2?parti.slice(1).join(""):parti[0]);
+  if(!p)return false;
+  if(NOMI_NOTI.has(p)||COMUNI.has(originale.toLowerCase())||["ed","ad","od"].includes(p))return true;
+  if(p.length===1)return "aeio".includes(p);
+  if(/^[ivxlcdm]+$/.test(p)&&p.length<=6)return true;
+  const vocali=(p.match(/[aeiou]/g)||[]).length;
+  if(!vocali)return false;
+  if(p.length>=5&&vocali/p.length<0.24)return false;
+  if(/q(?![u])/.test(p))return false;
+  if(/(.)\1\1/.test(p))return false;
+  if(/[jkwxy]/.test(p)&&!/^[A-ZÀ-Ö]/.test(originale))return false;
+  const gruppi=p.match(/[bcdfglmnpqrstvz]{3,}/g)||[];
+  for(const g of gruppi){
+    if(g.length>=4)return false;
+    const inizio=p.indexOf(g)===0;
+    if(inizio&&!/^(str|scr|spr|spl|sch|st|sca|sco|scu|spa|spe|spi|spo|spu)/.test(p))return false;
+  }
+  if(/[bcdfgptvz]$/.test(p)&&!/^[A-ZÀ-Ö]/.test(originale))return false;
+  return true;
 }
-function accorcia(f,max){const p=f.replace(/\s+/g," ").trim().split(" ");return p.length<=max?f.trim():p.slice(0,max).join(" ")+"…";}
-function paroleChiave(testo,n){
-  const freq={};
-  (testo.toLowerCase().match(/[a-zàèéìòù]{4,}/g)||[]).forEach(p=>{if(!STOP.has(p))freq[p]=(freq[p]||0)+1;});
-  return Object.entries(freq).sort((a,b)=>b[1]-a[1]).slice(0,n||6).map(x=>x[0]);
+function metricheTesto(testo,confidenza){
+  const parole=paroleDi(testo);
+  const basse=parole.map(p=>p.toLowerCase());
+  const valide=parole.filter(parolaValida).length;
+  const comuni=basse.filter(p=>COMUNI.has(p)).length;
+  const impossibili=parole.length-valide;
+  const lungMedia=parole.length?parole.reduce((a,p)=>a+p.length,0)/parole.length:0;
+  const conf=(typeof confidenza==="number"&&confidenza>0)?Math.min(100,confidenza)/100:0.65;
+  let punteggio=0;
+  if(parole.length){
+    punteggio+=38*(valide/parole.length);
+    punteggio+=27*Math.min(1,(comuni/parole.length)*3.2);
+    punteggio+=15*conf;
+    punteggio+=10*Math.min(1,parole.length/180);
+    punteggio+=10*(lungMedia>=3.8&&lungMedia<=7.2?1:0.35);
+    punteggio-=Math.min(25,(impossibili/parole.length)*90);
+  }
+  return {parole:parole.length,valide,comuni,impossibili,lungMedia,
+    rapportoValide:parole.length?valide/parole.length:0,
+    rapportoImpossibili:parole.length?impossibili/parole.length:1,
+    punteggio:Math.max(0,Math.min(100,Math.round(punteggio)))};
+}
+function pulisciTesto(t){
+  let s=String(t||"")
+    .replace(/\r/g,"")
+    .replace(/[“”«»]/g,'"').replace(/[‘’]/g,"'")
+    .replace(/ﬁ/g,"fi").replace(/ﬂ/g,"fl")
+    .replace(/\[[0-9]+(?:[.\-–][0-9]+)*\]/g," ")
+    .replace(/\b[0-9]+\.[0-9]+(?:\s*[-–]\s*[0-9]+\.[0-9]+)?\b(?=\s*(?:→|->|↓|↘|↙|↑|↖|↗))/g," ")
+    .replace(/([A-Za-zÀ-ÖØ-öø-ÿ])-\s*\n\s*([a-zà-öø-ÿ])/g,"$1$2")
+    .replace(/([A-Za-zÀ-ÖØ-öø-ÿ])\s+-\s*\n\s*([a-zà-öø-ÿ])/g,"$1$2");
+  const righe=[];
+  for(const rigaGrezza of s.split("\n")){
+    let r=rigaGrezza.replace(/[|_~^`\\]+/g," ").replace(/[ \t]+/g," ").trim();
+    if(!r)continue;
+    if(/^VERIFICA LA COMPRENSIONE/i.test(r))break;
+    if(/^SEZIONE\s+\w+\s*[-–]/i.test(r))continue;
+    if(/^\d{1,4}$/.test(r))continue;
+    const lettere=(r.match(/[A-Za-zÀ-ÖØ-öø-ÿ]/g)||[]).length;
+    if(lettere<3)continue;
+    if(lettere/r.length<0.45)continue;
+    // Didascalie tecniche molto corte: misure, musei, vedute.
+    if(r.length<62&&/\b(?:cm|marmo|museo|veduta|palazzo|fondazione|collezione)\b/i.test(r)&&!/[.!?]$/.test(r))continue;
+    // Toglie solo parole chiaramente impossibili, senza inventare sostituti.
+    r=r.split(" ").filter(token=>{
+      const nucleo=token.replace(/^[^A-Za-zÀ-ÖØ-öø-ÿ]+|[^A-Za-zÀ-ÖØ-öø-ÿ']+$/g,"");
+      if(!nucleo||/^\d/.test(token))return true;
+      if(NOMI_NOTI.has(senzaAccenti(nucleo.toLowerCase())))return true;
+      return parolaValida(nucleo);
+    }).join(" ").replace(/\s+([,.;:!?])/g,"$1").replace(/\(\s+/g,"(").replace(/\s+\)/g,")").trim();
+    if((r.match(/[A-Za-zÀ-ÖØ-öø-ÿ]/g)||[]).length>=3)righe.push(r);
+  }
+  return righe.join("\n").replace(/\n{3,}/g,"\n\n").trim();
+}
+function eTitoloRiga(r){
+  const parole=paroleDi(r);
+  if(parole.length<(/^\d+(?:\.\d+)*\s+/.test(r)?2:3)||parole.length>10)return false;
+  if(/[.!?;]$/.test(r))return false;
+  if(!parole.every(parolaValida))return false;
+  return /^\d+(?:\.\d+)*\s+[A-ZÀ-Ö]/.test(r)||/^[A-ZÀ-Ö][^.!?]{8,75}$/.test(r);
 }
 function titoloDa(testo,frasi,materia){
-  const prima=pulisciTesto(testo).split("\n")[0].trim();
-  if(prima.length>=4&&prima.length<=70&&!/^[a-z]/.test(prima))return prima.replace(/[.:]$/,"");
+  const righe=pulisciTesto(testo).split("\n").map(r=>r.trim()).filter(Boolean).slice(0,30);
+  let migliore=null;
+  righe.forEach((r,i)=>{
+    if(!eTitoloRiga(r))return;
+    let completa=r;
+    const prossima=righe[i+1]||"";
+    if(/^\d+(?:\.\d+)*\s+/.test(r)&&/^[a-zà-öø-ÿ]/.test(prossima)&&paroleDi(prossima).length<=6&&paroleDi(prossima).every(parolaValida))completa=r+" "+prossima;
+    const pulita=completa.replace(/^\d+(?:\.\d+)*\s+/,"").replace(/[.:]$/,"").trim();
+    const parole=paroleDi(pulita);
+    let score=parole.length*8+(i<8?18:0)+(/^\d/.test(r)?22:0);
+    if(/\b(?:sculture|tempio|olimpia|zeus|colonie|italiche|grecia|storia|arte)\b/i.test(pulita))score+=25;
+    if(parole.some(p=>p.length<=2&&!/^(di|a|e|il|la|le|in)$/i.test(p)))score-=12;
+    if(!migliore||score>migliore.score)migliore={titolo:pulita,score};
+  });
+  if(migliore)return migliore.titolo;
   const k=paroleChiave(testo,2);
   return k.length?k.map(p=>p[0].toUpperCase()+p.slice(1)).join(" e "):materia;
 }
-function generaScheda(testo,materia,foto){
+function punteggioFrase(f,titolo){
+  const parole=paroleDi(f),basse=parole.map(p=>p.toLowerCase());
+  if(parole.length<6||parole.length>34)return -100;
+  const valide=parole.filter(parolaValida).length;
+  if(valide/parole.length<0.86)return -100;
+  const comuni=basse.filter(p=>COMUNI.has(p)).length;
+  if(comuni<2)return -100;
+  let score=comuni*7+valide*2;
+  if(/[.!?]$/.test(f))score+=18;
+  if(parole.length>=8&&parole.length<=24)score+=18;
+  if(/esempio|per esempio/i.test(f))score+=12;
+  if(/\b(?:veduta|museo|palazzo|fondazione|cm)\b/i.test(f))score-=35;
+  paroleDi(titolo).map(p=>p.toLowerCase()).forEach(p=>{if(p.length>3&&basse.includes(p))score+=10;});
+  if(basse.some(p=>NOMI_NOTI.has(senzaAccenti(p))))score+=8;
+  return score;
+}
+function frasiDi(t,titolo){
+  const righe=pulisciTesto(t).split("\n").map(r=>r.trim()).filter(Boolean);
+  const blocchi=[];let corrente="";
+  const chiudi=()=>{if(corrente.trim())blocchi.push(corrente.trim());corrente="";};
+  righe.forEach(r=>{
+    if(eTitoloRiga(r)){chiudi();return;}
+    if(r.length<34&&!/[.!?]$/.test(r)&&paroleDi(r).length<=5){
+      // Frammento/didascalia: non attaccarlo alla frase successiva.
+      chiudi();return;
+    }
+    corrente+=(corrente?" ":"")+r;
+    if(/[.!?]$/.test(r))chiudi();
+  });
+  chiudi();
+  const viste=new Set(),candidate=[];
+  blocchi.forEach((b,ordine)=>{
+    b.split(/(?<=[.!?])\s+(?=[A-ZÀ-Ö"'])/).forEach(parte=>{
+      let f=parte.replace(/\s+/g," ").replace(/^[-–—•·\d.)\s]+/,"").trim();
+      if(!/[.!?]$/.test(f))f+=".";
+      const chiave=f.toLowerCase();
+      if(viste.has(chiave))return;
+      viste.add(chiave);
+      const score=punteggioFrase(f,titolo||"");
+      if(score>-100)candidate.push({testo:f,score,ordine});
+    });
+  });
+  return candidate;
+}
+function accorcia(f,max){
+  const pulita=String(f||"").replace(/\s+/g," ").trim();
+  const parole=pulita.split(" ");
+  if(parole.length<=(max||18))return /[.!?]$/.test(pulita)?pulita:pulita+".";
+  const pezzi=pulita.split(/(?<=[,;:])\s+/);
+  let out="";
+  for(const pezzo of pezzi){
+    const prova=(out?out+" ":"")+pezzo;
+    if(prova.split(" ").length>(max||18))break;
+    out=prova;
+  }
+  if(!out||out.split(" ").length<6)out=parole.slice(0,max||18).join(" ");
+  return out.replace(/[,;:]+$/,"").replace(/[.!?]*$/,"")+".";
+}
+function paroleChiave(testo,n){
+  const freq={},forma={};
+  paroleDi(testo).forEach(parola=>{
+    const bassa=parola.toLowerCase(),base=senzaAccenti(bassa);
+    if(bassa.length<4||STOP.has(bassa)||!parolaValida(parola))return;
+    if(/^(?:veduta|museo|palazzo|fondazione|figura|pagina|secolo|opera|opere)$/.test(bassa))return;
+    freq[bassa]=(freq[bassa]||0)+1+(NOMI_NOTI.has(base)?3:0)+(/^[A-ZÀ-Ö]/.test(parola)?0.7:0);
+    if(!forma[bassa]||/^[A-ZÀ-Ö]/.test(parola))forma[bassa]=parola;
+  });
+  return Object.entries(freq).sort((a,b)=>b[1]-a[1]).slice(0,n||6).map(x=>forma[x[0]]);
+}
+function generaScheda(testo,materia,foto,daFoto,confidenza){
   const pulito=pulisciTesto(testo);
-  const frasi=frasiDi(pulito);
-  if(!frasi.length)throw new Error("Non ho trovato testo da leggere.");
-  const titolo=titoloDa(pulito,frasi,materia);
+  const titolo=titoloDa(pulito,[],materia);
+  const candidate=frasiDi(pulito,titolo);
+  const metriche=metricheTesto(pulito,confidenza);
+  if(daFoto&&(pulito.length<320||candidate.length<3||metriche.punteggio<42||metriche.rapportoImpossibili>0.18)){
+    throw new Error(MSG_FOTO);
+  }
+  if(!candidate.length)throw new Error(daFoto?MSG_FOTO:"Non ho trovato frasi complete da leggere.");
+  const migliori=[...candidate].sort((a,b)=>b.score-a.score).slice(0,9);
+  const scelte=[...migliori].sort((a,b)=>a.ordine-b.ordine);
+  const tre=scelte.slice(0,3).map(x=>accorcia(x.testo,18));
+  while(tre.length<3)tre.push(tre[tre.length-1]||titolo+".");
   const chiave=paroleChiave(pulito,6);
-  const tre=frasi.slice(0,3).map(f=>accorcia(f,18));
-  while(tre.length<3)tre.push(tre[tre.length-1]||titolo);
-  const conEsempio=frasi.find(f=>/esempio|per esempio|come ad esempio/i.test(f));
-  const esempio=conEsempio?accorcia(conEsempio,22):("Pensa a «"+(chiave[0]||titolo)+"»: è la parola più importante di questa pagina.");
+  const conEsempio=migliori.find(x=>/esempio|per esempio/i.test(x.testo));
+  const esempio=conEsempio?accorcia(conEsempio.testo,20):
+    ("Guarda la parola «"+(chiave[0]||titolo)+"» nella pagina: da lì capisci l'idea principale.");
   const domanda="Qual è la cosa più importante di «"+titolo+"»?";
   const risposta=tre[0];
   const colori=[["#5b4bc4","#f3f0ff"],["#d81e4f","#ffeef4"],["#0a8a5f","#e8f5ef"]];
-  const gruppi=[[],[],[]];
-  frasi.slice(0,9).forEach((f,i)=>gruppi[i%3].push(f));
   const nomiRami=["Che cosa è","Come funziona","Da ricordare"];
+  const gruppi=[[],[],[]];
+  scelte.forEach((x,i)=>gruppi[i%3].push(x.testo));
   const albero={titolo,rami:gruppi.map((g,i)=>{
-    const punti=(g.length?g:[tre[i]]).slice(0,3).map(f=>accorcia(f,14));
-    return {nome:chiave[i]?chiave[i][0].toUpperCase()+chiave[i].slice(1):nomiRami[i],
-      colore:colori[i][0],sfondo:colori[i][1],
+    const punti=(g.length?g:[tre[i]]).slice(0,3).map(f=>accorcia(f,15));
+    const nome=chiave[i]?chiave[i][0].toUpperCase()+chiave[i].slice(1):nomiRami[i];
+    return {nome,colore:colori[i][0],sfondo:colori[i][1],
       sotto:[{titolo:nomiRami[i],punti,esempio:i===0?esempio:accorcia(g[0]||tre[i],16)}]};
   })};
   const quiz=chiave.slice(0,3).map((k,i)=>{
     const altre=chiave.filter(x=>x!==k).slice(0,2);
-    while(altre.length<2)altre.push(["pagina","libro","scuola"][altre.length]);
+    const riserve=["pagina","libro","scuola"].filter(x=>x!==k.toLowerCase());
+    while(altre.length<2)altre.push(riserve[altre.length]);
     const opzioni=[k,...altre].sort((a,b)=>((a.length+i)%3)-((b.length+i)%3));
     return {domanda:"Quale parola è importante in «"+titolo+"»?",opzioni,giusta:k};
   });
@@ -264,22 +429,43 @@ function aggiungiScheda(scheda,apri){
 function elaboraTesto(){
   const t=$("testo-incollato").value.trim();
   if(t.length<20)return alert("Incolla un po' più di testo, così posso fare la scheda.");
-  try{aggiungiScheda(generaScheda(t,materiaSel,""),true);$("testo-incollato").value="";}
+  try{aggiungiScheda(generaScheda(t,materiaSel,"",false),true);$("testo-incollato").value="";}
   catch(e){alert(e.message);}
 }
 
-/* ===== Foto: compressione + OCR Tesseract italiano ===== */
-function comprimiFoto(file){
+/* ===== Foto: raddrizzamento, OCR italiano e controllo qualità ===== */
+function caricaImmagine(file){
   return new Promise((res,rej)=>{
-    const img=new Image();const url=URL.createObjectURL(file);
-    img.onload=()=>{URL.revokeObjectURL(url);
-      const max=1100,sc=Math.min(1,max/Math.max(img.width,img.height));
-      const c=document.createElement("canvas");
-      c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
-      c.getContext("2d").drawImage(img,0,0,c.width,c.height);
-      res(c.toDataURL("image/jpeg",0.72));};
-    img.onerror=rej;img.src=url;
+    const img=new Image(),url=URL.createObjectURL(file);
+    img.onload=()=>{URL.revokeObjectURL(url);res(img);};
+    img.onerror=()=>{URL.revokeObjectURL(url);rej(new Error(MSG_FOTO));};
+    img.src=url;
   });
+}
+function canvasImmagine(img,gradi,maxDim,perOcr){
+  const ruota=gradi===90||gradi===270;
+  const larghezza=ruota?img.height:img.width,altezza=ruota?img.width:img.height;
+  const scala=Math.min(1,maxDim/Math.max(larghezza,altezza));
+  const c=document.createElement("canvas");
+  c.width=Math.max(1,Math.round(larghezza*scala));
+  c.height=Math.max(1,Math.round(altezza*scala));
+  const ctx=c.getContext("2d",{willReadFrequently:!!perOcr});
+  ctx.fillStyle="#fff";ctx.fillRect(0,0,c.width,c.height);
+  ctx.save();
+  ctx.translate(c.width/2,c.height/2);
+  ctx.rotate(gradi*Math.PI/180);
+  ctx.drawImage(img,-img.width*scala/2,-img.height*scala/2,img.width*scala,img.height*scala);
+  ctx.restore();
+  if(perOcr){
+    const datiImg=ctx.getImageData(0,0,c.width,c.height),px=datiImg.data;
+    for(let i=0;i<px.length;i+=4){
+      let grigio=0.299*px[i]+0.587*px[i+1]+0.114*px[i+2];
+      grigio=Math.max(0,Math.min(255,(grigio-128)*1.28+138));
+      px[i]=px[i+1]=px[i+2]=grigio;
+    }
+    ctx.putImageData(datiImg,0,0);
+  }
+  return c.toDataURL("image/jpeg",perOcr?0.88:0.72);
 }
 let tesseractPronto=null;
 function caricaTesseract(){
@@ -299,9 +485,30 @@ async function leggiFoto(dataUrl,progresso){
     workerPath:"https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/worker.min.js",
     corePath:"https://cdn.jsdelivr.net/npm/tesseract.js-core@5",
     langPath:"https://cdn.jsdelivr.net/npm/@tesseract.js-data/ita/4.0.0_best_int",
+    tessedit_pageseg_mode:"3",
+    preserve_interword_spaces:"1",
     logger:m=>{if(m.status==="recognizing text"&&progresso)progresso(Math.round(m.progress*100));}
   });
-  return r.data.text||"";
+  return {testo:r.data.text||"",confidenza:r.data.confidence||0};
+}
+async function scegliRotazione(img,mostra){
+  const prove=[];
+  const prova=async gradi=>{
+    mostra("🧭 Raddrizzo la pagina…");
+    const anteprima=canvasImmagine(img,gradi,760,true);
+    const letto=await leggiFoto(anteprima);
+    const pulito=pulisciTesto(letto.testo);
+    const metriche=metricheTesto(pulito,letto.confidenza);
+    const risultato={gradi,testo:letto.testo,confidenza:letto.confidenza,metriche};
+    prove.push(risultato);
+    return risultato;
+  };
+  const dritta=await prova(0);
+  if(dritta.metriche.punteggio>=58&&dritta.metriche.parole>=70)return dritta;
+  const laterali=[await prova(90),await prova(270)];
+  let migliore=[dritta,...laterali].sort((a,b)=>b.metriche.punteggio-a.metriche.punteggio)[0];
+  if(migliore.metriche.punteggio<58)migliore=[migliore,await prova(180)].sort((a,b)=>b.metriche.punteggio-a.metriche.punteggio)[0];
+  return migliore;
 }
 let fotoInCorso=false;
 async function elaboraFoto(){
@@ -312,20 +519,28 @@ async function elaboraFoto(){
   const box=$("progresso-foto");let fatte=0;const errori=[];
   try{
     for(let i=0;i<files.length;i++){
-      box.innerHTML=`<div class="progresso">⏳ Leggo foto ${i+1} di ${files.length}… schede già salvate: ${fatte}</div>`;
+      const mostra=t=>{box.innerHTML=`<div class="progresso">${esc(t)} Foto ${i+1} di ${files.length} · schede già salvate: ${fatte}</div>`;};
       try{
-        const foto=await comprimiFoto(files[i]);
-        const testo=await leggiFoto(foto,p=>{box.innerHTML=`<div class="progresso">⏳ Leggo foto ${i+1} di ${files.length}: ${p}%… schede già salvate: ${fatte}</div>`;});
-        if(pulisciTesto(testo).length<20)throw new Error("foto poco leggibile, riprova con più luce");
-        const scheda=generaScheda(testo,materiaSel,foto);
+        mostra("🧭 Raddrizzo la pagina…");
+        const img=await caricaImmagine(files[i]);
+        const rotazione=await scegliRotazione(img,mostra);
+        mostra("🔎 Leggo la pagina…");
+        const perOcr=canvasImmagine(img,rotazione.gradi,2000,true);
+        const letto=await leggiFoto(perOcr,p=>mostra("🔎 Leggo la pagina: "+p+"%…"));
+        const foto=canvasImmagine(img,rotazione.gradi,1100,false);
+        const scheda=generaScheda(letto.testo,materiaSel,foto,true,letto.confidenza);
         fatte++;
         aggiungiScheda(scheda,fatte===1);
         box.innerHTML=`<div class="progresso">✅ Scheda ${fatte} salvata.${i+1<files.length?" Leggo la prossima foto…":""}</div>`;
-      }catch(e){errori.push("Foto "+(i+1)+": "+e.message);}
+      }catch(e){errori.push(e.message===MSG_FOTO?MSG_FOTO:("Foto "+(i+1)+": "+e.message));}
     }
   }finally{
     fotoInCorso=false;$("btn-foto").disabled=false;
-    box.innerHTML=`<div class="progresso">${errori.length?("⚠️ Salvate "+fatte+" schede. "+errori.join(" · ")):("✅ Fatto: "+fatte+(fatte===1?" scheda salvata.":" schede salvate."))}</div>`;
+    if(errori.length&&!fatte&&errori.every(e=>e===MSG_FOTO)){
+      box.innerHTML=`<div class="progresso">⚠️ ${esc(MSG_FOTO)}<br><small>Pagina dritta · tutta la pagina · luce buona · se il testo è piccolo, fotografa metà pagina alla volta.</small></div>`;
+    }else{
+      box.innerHTML=`<div class="progresso">${errori.length?("⚠️ Salvate "+fatte+" schede. "+errori.join(" · ")):("✅ Fatto: "+fatte+(fatte===1?" scheda salvata.":" schede salvate."))}</div>`;
+    }
   }
 }
 

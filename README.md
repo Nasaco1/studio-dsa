@@ -11,7 +11,8 @@ link previsto `https://nasaco1.github.io/studio-dsa/`
 modificare i file esistenti di RicordaFacile).
 
 File da pubblicare: `index.html`, `manifest.json`, `sw.js`, `icon.svg`,
-`icon-192.png`, `icon-512.png`. Poi in GitHub: Settings → Pages → Deploy from
+`icon-192.png`, `icon-512.png`, `README.md`. NON pubblicare
+`test-pagina-olimpia.png` (solo prova locale). Poi in GitHub: Settings → Pages → Deploy from
 a branch → `main` / root.
 
 ## Come si entra (una volta per dispositivo)
@@ -30,8 +31,12 @@ restano solo su quel dispositivo.
 
 - Home con 6 bottoni grandi: Foto pagina, Incolla testo, Materie, Ripassa,
   Scrittura, Matematica.
-- Foto pagina: OCR italiano sul dispositivo (Tesseract.js), progresso
-  visibile, ogni scheda salvata e aperta appena pronta.
+- Foto pagina: guida semplice (pagina dritta, tutta la pagina, luce buona;
+  testo piccolo = metà pagina alla volta), raddrizzamento automatico con
+  anteprima ruotata (0/90/270/180 gradi) scelta dal punteggio italiano,
+  OCR finale più grande e contrastato, pulizia di sillabazioni, didascalie
+  e parole impossibili, controllo qualità: se la pagina non si legge bene
+  non crea una scheda finta e chiede una foto più dritta e vicina.
 - Scheda una alla volta: titolo, 3 frasi corte, esempio, parole importanti,
   domanda e AVANTI, Ascolta, A+/A−.
 - Schema ad albero: titolo in alto, 3 rami colorati (viola/rosso/verde) con
@@ -49,8 +54,11 @@ restano solo su quel dispositivo.
 ## Limiti noti (onesti)
 
 - La generazione è locale e strutturata dal testo letto: non è un'IA esterna
-  che "traduce" la pagina. Se la foto è storta o poco leggibile, la scheda
-  risente degli errori di lettura. Prima foto vera di Giulia ancora da provare.
+  che "traduce" la pagina. Correzione del 2026-12-18 dopo la prima foto vera
+  (pagina d'arte a colonne, parola OCR inesistente «rctino»): rotazione
+  automatica, pulizia OCR e controllo qualità. Resta da riprovare la stessa
+  pagina dal link pubblicato; foto prospettiche o con testo molto piccolo
+  possono ancora richiedere metà pagina alla volta.
 - La correzione scrittura copre gli errori più comuni, non tutto.
 - La dettatura dipende dal browser (meglio Chrome/Edge; su iPhone/iPad può
   mancare: resta la tastiera con dettatura di sistema).
