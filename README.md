@@ -49,6 +49,16 @@ scrittura e schede già salvate funzionano anche offline.
   passano anche un controllo qualità: frasi con simboli strani, numeri
   mescolati o parole impossibili vengono respinte con «Riprova» e non
   vengono mai salvate.
+  Attesa e sovraccarico: Gemini può metterci circa un minuto o rispondere
+  503 (occupato). Ogni tentativo ha un timeout di 60 secondi e l'app
+  riprova da sola fino a 3 tentativi alternando modello principale e
+  riserva (attese di circa 3 e 8 secondi), mostrando i secondi trascorsi
+  («Gemini sta leggendo la pagina… 12 secondi», dopo 20 secondi «ci mette
+  un po', non chiudere») e «Gemini è occupato, riprovo… tentativo 2 di 3».
+  Se dopo i tentativi Gemini è ancora occupato, l'errore è semplice e il
+  bottone Riprova riusa la stessa foto già scelta (o lo stesso testo).
+  Quota esaurita, App Check e foto non leggibile non vengono riprovati:
+  messaggio immediato.
 - Scheda una alla volta: titolo, 3 frasi corte, esempio, parole importanti
   spiegate, domanda e AVANTI, Ascolta, A+/A−.
 - Schema ad albero: titolo in alto, 3 rami colorati (viola/rosso/verde) con
@@ -63,7 +73,7 @@ scrittura e schede già salvate funzionano anche offline.
 - In Home e in fondo a ogni scheda c'è l'etichetta «Versione Gemini»:
   serve a confermare a colpo d'occhio di essere sulla versione nuova.
   Gli aggiornamenti arrivano da soli: il service worker (cache
-  `studio-dsa-v5`) cerca sempre prima in rete la pagina nuova, cancella le
+  `studio-dsa-v6`) cerca sempre prima in rete la pagina nuova, cancella le
   cache vecchie e la pagina si ricarica una volta da sola quando la nuova
   versione prende il controllo. Niente Cmd+R e niente schede da chiudere.
 - Scrittura: dettatura dove il browser la supporta, correzione gentile una
@@ -94,5 +104,5 @@ scrittura e schede già salvate funzionano anche offline.
 - La correzione scrittura copre gli errori più comuni, non tutto.
 - La dettatura dipende dal browser (meglio Chrome/Edge; su iPhone/iPad può
   mancare: resta la tastiera con dettatura di sistema).
-- Offline l'app si apre (service worker, cache `studio-dsa-v5`) e mostra le
+- Offline l'app si apre (service worker, cache `studio-dsa-v6`) e mostra le
   schede salvate; sincronizzazione e Gemini richiedono internet.

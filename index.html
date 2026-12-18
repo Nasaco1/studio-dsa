@@ -346,15 +346,103 @@ function riparaScheda(s){return preparaScheda(s);}
 const RECAPTCHA_SITE_KEY="6Lcf50ouAAAAAIqKTzYf3QvLELJeYg-ZEN1qZUd4";
 const MODELLI_GEMINI=["gemini-3.8-flash","gemini-3.5-flash-lite"];
 const MSG_IA="Non sono riuscito a collegarmi a Gemini. Controlla internet e tocca Riprova.";
-function erroreIA(e){
+/* Attesa/503: Gemini può metterci ~1 minuto o rispondere 503 (occupato).
+   Ogni tentativo ha un timeout, poi si riprova da soli alternando i modelli:
+   l'app non deve restare appesa in silenzio. */
+const TIMEOUT_GEMINI_MS=60000;
+const TENTATIVI_GEMINI=3;
+const ATTESE_RETRY_MS=[3000,8000];
+function tipoErroreIA(e){
+  if(e&&e.nonLeggibile)return "nonLeggibile";
+  if(e&&e.timeoutGemini)return "timeout";
   const m=String((e&&e.message)||e||"");
-  if(/429|quota|rate.?limit|resource.?exhausted/i.test(m))return "Limite gratuito di Gemini raggiunto per ora. Riprova più tardi: nessuna scheda è stata creata.";
-  if(/app.?check|403|permission|unauthorized|forbidden/i.test(m))return "Controllo di sicurezza non riuscito. Apri Studio DSA dal link pubblico e tocca Riprova.";
-  if(/network|fetch|offline|internet|timeout|timed out/i.test(m))return "Connessione non riuscita. Controlla internet e tocca Riprova.";
+  if(/429|quota|rate.?limit|resource.?exhausted/i.test(m))return "quota";
+  if(/app.?check|403|permission|unauthorized|forbidden/i.test(m))return "appcheck";
+  if(/503|502|504|overloaded|high demand|try again later|service unavailable|temporarily unavailable/i.test(m))return "occupato";
+  if(/timeout|timed out|deadline/i.test(m))return "timeout";
+  if(/404|not.?found|model.*(unavailable|not supported|not available)|unavailable.*model/i.test(m))return "modello";
+  if(/Risposta Gemini non valida/.test(m))return "risposta";
+  if(/network|fetch|offline|internet|failed to fetch/i.test(m))return "rete";
+  if(/\b500\b|internal.*error/i.test(m))return "occupato";
+  return "altro";
+}
+function erroreIA(e,daFoto){
+  const tipo=tipoErroreIA(e);
+  if(tipo==="quota")return "Limite gratuito di Gemini raggiunto per ora. Riprova più tardi: nessuna scheda è stata creata.";
+  if(tipo==="appcheck")return "Controllo di sicurezza non riuscito. Apri Studio DSA dal link pubblico e tocca Riprova.";
+  if(tipo==="occupato"||tipo==="timeout")
+    return "Gemini è occupato in questo momento. Aspetta un minuto e tocca Riprova"+(daFoto?": la foto è ancora scelta.":": il testo è ancora qui.");
+  if(tipo==="rete")return "Connessione non riuscita. Controlla internet e tocca Riprova.";
   return MSG_IA;
 }
-function modelloNonDisponibile(e){
-  return /404|not.?found|model.*(unavailable|not supported|not available)|unavailable.*model/i.test(String((e&&e.message)||e||""));
+function modelloNonDisponibile(e){return tipoErroreIA(e)==="modello";}
+function conTimeout(promessa,ms){
+  let timer=null;
+  const scadenza=new Promise((_,rej)=>{
+    timer=setTimeout(()=>{
+      const err=new Error("Gemini ci mette troppo tempo.");
+      err.timeoutGemini=true;rej(err);
+    },ms);
+  });
+  return Promise.race([promessa,scadenza]).finally(()=>clearTimeout(timer));
+}
+const dormiGemini=ms=>new Promise(r=>setTimeout(r,ms));
+/* Esegue fino a TENTATIVI_GEMINI tentativi alternando principale/riserva.
+   Retry solo su 503/occupato, timeout, modello non disponibile, risposta
+   non valida o rete. Quota, App Check e foto non leggibile: stop subito. */
+async function eseguiConRetryGemini(faiTentativo,opzioni){
+  const opz=opzioni||{};
+  const tentativi=opz.tentativi||TENTATIVI_GEMINI;
+  const attese=opz.attese||ATTESE_RETRY_MS;
+  const dormi=opz.dormi||dormiGemini;
+  const timeoutMs=opz.timeoutMs||TIMEOUT_GEMINI_MS;
+  const onProgresso=opz.onProgresso||null;
+  let ultimoErrore=null;
+  for(let tentativo=1;tentativo<=tentativi;tentativo++){
+    const nomeModello=MODELLI_GEMINI[(tentativo-1)%MODELLI_GEMINI.length];
+    try{
+      return await conTimeout(Promise.resolve().then(()=>faiTentativo(nomeModello,tentativo)),timeoutMs);
+    }catch(e){
+      if(e&&e.nonLeggibile)throw e;
+      ultimoErrore=e;
+      const tipo=tipoErroreIA(e);
+      const riprovabile=["occupato","timeout","modello","risposta","rete"].includes(tipo);
+      if(!riprovabile||tentativo>=tentativi)break;
+      if(onProgresso)onProgresso({fase:"retry",tentativo:tentativo+1,tentativi});
+      await dormi(attese[Math.min(tentativo-1,attese.length-1)]||3000);
+      if(onProgresso)onProgresso({fase:"lettura",tentativo:tentativo+1,tentativi});
+    }
+  }
+  throw new Error(erroreIA(ultimoErrore,opz.daFoto));
+}
+function testoProgressoGemini(base,secondi,stato,suffisso){
+  const sec=Math.max(0,Math.floor(secondi||0));
+  let t;
+  if(stato&&stato.fase==="retry"){
+    t="⏳ Gemini è occupato, riprovo… tentativo "+stato.tentativo+" di "+stato.tentativi;
+  }else{
+    t=base;
+  }
+  t+=" "+sec+(sec===1?" secondo":" secondi");
+  if(sec>=20)t+=" · ci mette un po', non chiudere";
+  if(suffisso)t+=" · "+suffisso;
+  return t;
+}
+/* Progresso visibile con secondi trascorsi, aggiornato ogni secondo. */
+function avviaProgressoGemini(box,base,suffissoFn){
+  const inizio=Date.now();
+  let stato=null,fermato=false;
+  const render=()=>{
+    if(fermato)return;
+    const suffisso=suffissoFn?suffissoFn():"";
+    box.innerHTML=`<div class="progresso">${esc(testoProgressoGemini(base,(Date.now()-inizio)/1000,stato,suffisso))}</div>`;
+  };
+  render();
+  const timer=setInterval(render,1000);
+  return {
+    segnala:s=>{stato=s;render();},
+    ferma:()=>{fermato=true;clearInterval(timer);}
+  };
 }
 function promptScheda(materia,daFoto){
   return [
@@ -460,30 +548,23 @@ function validaRispostaIA(grezzo,materiaScelta,foto,testoFonte,modello){
     foto:foto||"",data:new Date().toISOString().slice(0,10),
     generataIA:true,motoreIA:modello,sporca:false};
 }
-async function generaConGemini(parti,materiaScelta,foto,testoFonte){
+async function generaConGemini(parti,materiaScelta,foto,testoFonte,opzioni){
+  const opz=opzioni||{};
   const appF=await getFirebaseApp();
   const {getAI,getGenerativeModel,GoogleAIBackend,Schema}=
     await import("https://www.gstatic.com/firebasejs/13.5.1/firebase-ai.js");
   const ai=getAI(appF,{backend:new GoogleAIBackend()});
   const schema=schemaScheda(Schema);
-  let ultimoErrore=null;
-  for(const nomeModello of MODELLI_GEMINI){
-    try{
-      const model=getGenerativeModel(ai,{model:nomeModello,generationConfig:{
-        responseMimeType:"application/json",responseSchema:schema,temperature:0.3
-      }},{timeout:120000});
-      const result=await model.generateContent(parti);
-      const testo=result&&result.response&&result.response.text?result.response.text():"";
-      return validaRispostaIA(testo,materiaScelta,foto,testoFonte,nomeModello);
-    }catch(e){
-      if(e&&e.nonLeggibile)throw e;
-      ultimoErrore=e;
-      // Modello non disponibile o risposta non valida: prova il secondo Flash.
-      // Altri errori (quota, App Check, rete): fermati, niente scheda finta.
-      if(!modelloNonDisponibile(e)&&!/Risposta Gemini non valida/.test(String(e&&e.message||"")))break;
-    }
-  }
-  throw new Error(erroreIA(ultimoErrore));
+  // Timeout per tentativo (requestOptions SDK + Promise.race di sicurezza)
+  // e retry automatico su 503/timeout alternando principale e riserva.
+  return eseguiConRetryGemini(async nomeModello=>{
+    const model=getGenerativeModel(ai,{model:nomeModello,generationConfig:{
+      responseMimeType:"application/json",responseSchema:schema,temperature:0.3
+    }},{timeout:TIMEOUT_GEMINI_MS});
+    const result=await model.generateContent(parti);
+    const testo=result&&result.response&&result.response.text?result.response.text():"";
+    return validaRispostaIA(testo,materiaScelta,foto,testoFonte,nomeModello);
+  },{onProgresso:opz.onProgresso,daFoto:!!foto});
 }
 function aggiungiScheda(scheda,apri){
   dati.schede.unshift(scheda);salva();
@@ -497,11 +578,14 @@ async function elaboraTesto(){
   if(t.length<20)return alert("Incolla un po' più di testo, così posso fare la scheda.");
   testoInCorso=true;$("btn-testo").disabled=true;
   const box=$("progresso-testo");
-  box.innerHTML=`<div class="progresso">🤖 Gemini sta leggendo e semplificando il testo…</div>`;
+  const progresso=avviaProgressoGemini(box,"🤖 Gemini sta leggendo e semplificando il testo…");
   try{
-    const scheda=await generaConGemini([promptScheda(materiaSel,false),"\n\nTESTO DA STUDIARE:\n"+t.slice(0,12000)],materiaSel,"",t);
+    const scheda=await generaConGemini([promptScheda(materiaSel,false),"\n\nTESTO DA STUDIARE:\n"+t.slice(0,12000)],materiaSel,"",t,
+      {onProgresso:s=>progresso.segnala(s)});
+    progresso.ferma();
     aggiungiScheda(scheda,true);$("testo-incollato").value="";box.innerHTML="";
   }catch(e){
+    progresso.ferma();
     const msg=e&&e.nonLeggibile?("⚠️ "+e.message+" Incolla un testo più completo e riprova."):("⚠️ "+e.message);
     box.innerHTML=`<div class="progresso">${esc(msg)}<br><button class="btn verde" onclick="elaboraTesto()">🔁 Riprova</button></div>`;
   }finally{testoInCorso=false;$("btn-testo").disabled=false;}
@@ -535,9 +619,9 @@ async function elaboraFoto(){
   const box=$("progresso-foto");let fatte=0;const errori=[];
   try{
     for(let i=0;i<files.length;i++){
-      const mostra=t=>{box.innerHTML=`<div class="progresso">${esc(t)} Foto ${i+1} di ${files.length} · schede già salvate: ${fatte}</div>`;};
+      const progresso=avviaProgressoGemini(box,"🤖 Gemini sta leggendo la pagina…",
+        ()=>"Foto "+(i+1)+" di "+files.length+" · schede già salvate: "+fatte);
       try{
-        mostra("🤖 Gemini sta leggendo la pagina…");
         const img=await caricaImmagine(files[i]);
         // Per Gemini: immagine grande abbastanza per il testo piccolo.
         const perGemini=canvasImmagine(img,1800,0.84);
@@ -546,11 +630,13 @@ async function elaboraFoto(){
         const scheda=await generaConGemini([
           promptScheda(materiaSel,true),
           {inlineData:{data:perGemini.split(",")[1],mimeType:"image/jpeg"}}
-        ],materiaSel,foto,"");
+        ],materiaSel,foto,"",{onProgresso:s=>progresso.segnala(s)});
+        progresso.ferma();
         fatte++;
         aggiungiScheda(scheda,fatte===1);
         box.innerHTML=`<div class="progresso">✅ Scheda ${fatte} salvata.${i+1<files.length?" Leggo la prossima foto…":""}</div>`;
       }catch(e){
+        progresso.ferma();
         errori.push(e&&e.nonLeggibile?MSG_FOTO:("Foto "+(i+1)+": "+e.message));
       }
     }

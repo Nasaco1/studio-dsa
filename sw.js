@@ -1,4 +1,4 @@
-const CACHE="studio-dsa-v5";
+const CACHE="studio-dsa-v6";
 self.addEventListener("install",e=>{
   // Precarica la copia fresca (niente cache HTTP vecchia) e attiva subito.
   e.waitUntil(
