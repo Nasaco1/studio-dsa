@@ -42,7 +42,14 @@ restano solo su quel dispositivo.
 - Schema ad albero: titolo in alto, 3 rami colorati (viola/rosso/verde) con
   frecce, sottoschede con punti brevi ed esempio con lampadina; sul telefono
   rami impilati; passaggio Schema ad albero / Scheda semplice.
-- Quiz una domanda alla volta, senza voto.
+- Quiz una domanda alla volta, senza voto, massimo 5 domande per sessione.
+  Domande solo dal contenuto vero della scheda (completa la frase con una
+  parola chiave, più una domanda aperta di comprensione): mai domande sul
+  titolo, mai articoli/preposizioni come opzioni, mai parole OCR spazzatura.
+  Titoli OCR non validi (es. sigle senza senso) vengono sostituiti da un
+  titolo pulito o da «Argomento di [materia]»; le schede già salvate sporche
+  vengono riparate al volo in Materie/Ripassa senza cancellare dati, con
+  bottone «Elimina questa scheda» anche in Ripassa.
 - Scrittura: dettatura dove il browser la supporta, correzione gentile una
   parola alla volta (errori comuni: ho/ha, perché, c'è, ecc.).
 - Matematica: un passaggio alla volta, calcolatrice che legge le cifre,
